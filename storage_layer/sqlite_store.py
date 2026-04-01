@@ -69,6 +69,15 @@ class SQLiteStore:
                     PRIMARY KEY (project_id, source)
                 );
 
+                CREATE TABLE IF NOT EXISTS project_overviews (
+                    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+                    project_id   INTEGER NOT NULL,
+                    content      TEXT NOT NULL,
+                    generated_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_overview_project
+                    ON project_overviews(project_id, generated_at);
+
                 CREATE TABLE IF NOT EXISTS conversations (
                     id               INTEGER PRIMARY KEY AUTOINCREMENT,
                     telegram_chat_id TEXT NOT NULL,
@@ -303,6 +312,40 @@ class SQLiteStore:
                 """,
                 (project_id, source, last_sync_at or _now_iso(), last_cursor, json.dumps(metadata or {})),
             )
+
+    # ── Project overviews ─────────────────────────────────────────────────────
+
+    def save_overview(self, project_id: int, content: str) -> int:
+        with self._conn() as conn:
+            cur = conn.execute(
+                "INSERT INTO project_overviews(project_id, content, generated_at) VALUES (?, ?, ?)",
+                (project_id, content, _now_iso()),
+            )
+            return cur.lastrowid
+
+    def get_latest_overview(self, project_id: int) -> "dict | None":
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT * FROM project_overviews WHERE project_id=? ORDER BY generated_at DESC LIMIT 1",
+                (project_id,),
+            ).fetchone()
+            return dict(row) if row else None
+
+    def list_overviews(self, project_id: int, limit: int = 10) -> "list[dict]":
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT id, project_id, generated_at, substr(content,1,200) as preview "
+                "FROM project_overviews WHERE project_id=? ORDER BY generated_at DESC LIMIT ?",
+                (project_id, limit),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def get_overview_by_id(self, overview_id: int) -> "dict | None":
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT * FROM project_overviews WHERE id=?", (overview_id,)
+            ).fetchone()
+            return dict(row) if row else None
 
     # ── Conversations ────────────────────────────────────────────────────────
 

@@ -4,6 +4,26 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 
+OVERVIEW_QUESTION = """Generate a comprehensive project status overview for the project manager. Use all available tools to gather the most up-to-date information, then produce a structured report with these sections:
+
+## 🗂 Sprint Status
+List the current sprint's issues grouped by status (To Do / In Progress / Done / Blocked). Include issue keys and assignees.
+
+## 🚧 Blockers & Risks
+Identify any blocked issues, unresolved risks, or concerns raised in Telegram discussions.
+
+## 📅 Recent Activity (last 7 days)
+Summarize key updates: completed tasks, new discussions, decisions made.
+
+## 👥 Team Workload
+Who is working on what right now? Any overloaded or idle team members?
+
+## ✅ Next Steps & Recommendations
+What needs immediate attention from the project manager?
+
+Be specific — cite actual Jira issue keys, names, and dates from the data. If data is missing for a section, say so briefly."""
+
+
 def build_system_prompt(project_name: str) -> str:
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     return f"""You are **Project Brain** for **{project_name}** — an AI knowledge assistant with deep, real-time awareness of this project.

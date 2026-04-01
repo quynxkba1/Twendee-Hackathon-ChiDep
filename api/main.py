@@ -280,6 +280,55 @@ def get_jira_issues(project_id: int, limit: int = 200):
     return {"issues": all_issues[:limit], "total": len(all_issues)}
 
 
+# ── Project Overview routes ───────────────────────────────────────────────────
+
+@app.get("/api/projects/{project_id}/overview")
+def get_overview(project_id: int):
+    db = get_db()
+    if not db.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    overview = db.get_latest_overview(project_id)
+    if not overview:
+        return {"overview": None, "generated_at": None, "id": None}
+    return {"overview": overview["content"], "generated_at": overview["generated_at"], "id": overview["id"]}
+
+
+@app.get("/api/projects/{project_id}/overviews")
+def list_overviews(project_id: int):
+    db = get_db()
+    if not db.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    return db.list_overviews(project_id)
+
+
+@app.get("/api/projects/{project_id}/overviews/{overview_id}")
+def get_overview_by_id(project_id: int, overview_id: int):
+    db = get_db()
+    ov = db.get_overview_by_id(overview_id)
+    if not ov or ov["project_id"] != project_id:
+        raise HTTPException(404, "Overview not found")
+    return ov
+
+
+@app.post("/api/projects/{project_id}/overview", status_code=201)
+def generate_overview(project_id: int):
+    db = get_db()
+    if not db.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+
+    from brain.prompts import OVERVIEW_QUESTION
+    chroma = get_chroma_for_project(project_id)
+    brain = ProjectBrain(chroma=chroma)
+    try:
+        content = brain.answer(OVERVIEW_QUESTION)
+    except Exception as e:
+        raise HTTPException(500, f"Overview generation failed: {str(e)}")
+
+    overview_id = db.save_overview(project_id, content)
+    overview = db.get_overview_by_id(overview_id)
+    return {"overview": overview["content"], "generated_at": overview["generated_at"], "id": overview["id"]}
+
+
 # ── Query / Chat route ────────────────────────────────────────────────────────
 
 def _web_chat_id(project_id: int) -> str:
