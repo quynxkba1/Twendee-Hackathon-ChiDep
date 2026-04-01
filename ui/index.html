@@ -540,7 +540,7 @@
             <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="display:inline;vertical-align:-2px;margin-right:5px;"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.22 4.22l2.12 2.12M17.66 17.66l2.12 2.12M2 12h3M19 12h3M4.22 19.78l2.12-2.12M17.66 6.34l2.12-2.12"/></svg>
             Sources
           </div>
-          <div class="tab" :class="{active: activeTab==='chat'}" @click="activeTab='chat'">
+          <div class="tab" :class="{active: activeTab==='chat'}" @click="activeTab='chat'; loadChatHistory()">
             <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="display:inline;vertical-align:-2px;margin-right:5px;"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
             Chat
           </div>
@@ -631,6 +631,10 @@
         <!-- ── Chat tab ────────────────────────────────────────────── -->
         <template x-if="activeTab === 'chat'">
           <div class="chat-wrap">
+            <div style="display:flex;align-items:center;justify-content:flex-end;padding:8px 20px 0;gap:8px;" x-show="chatHistory.length > 0">
+              <span style="font-size:11px;color:var(--muted);" x-text="conversationId ? 'Conversation #' + conversationId : ''"></span>
+              <button class="btn btn-ghost btn-sm" @click="newChat()" style="font-size:11px;">+ New Chat</button>
+            </div>
             <div class="chat-messages" id="chatMessages">
               <template x-if="chatHistory.length === 0">
                 <div class="empty" style="padding:50px 20px;">
@@ -1110,6 +1114,7 @@ function app() {
     chatHistory: [],
     chatInput: '',
     chatLoading: false,
+    conversationId: null,
 
     syncingAll: false,
     syncingSource: null,
@@ -1142,12 +1147,14 @@ function app() {
       this.activeProject = await res.json();
       this.activeTab = 'sources';
       this.chatHistory = [];
+      this.conversationId = null;
       this.syncResults = null;
       this.telegramMessages = [];
       this.telegramTotal = 0;
       this.jiraIssues = [];
       this.jiraTotal = 0;
       // Pre-load data in background
+      this.loadChatHistory();
       this.loadTelegramMessages();
       this.loadJiraIssues();
     },
@@ -1324,6 +1331,28 @@ function app() {
       }
     },
 
+    async loadChatHistory() {
+      if (!this.activeProject) return;
+      try {
+        const url = `/api/projects/${this.activeProject.id}/history` +
+          (this.conversationId ? `?conversation_id=${this.conversationId}` : '');
+        const res = await fetch(url);
+        const data = await res.json();
+        this.conversationId = data.conversation_id || null;
+        this.chatHistory = data.turns || [];
+        this.$nextTick(() => this.scrollChat());
+      } catch (e) {
+        // silently ignore — chat still works without history
+      }
+    },
+
+    async newChat() {
+      if (!this.activeProject) return;
+      await fetch(`/api/projects/${this.activeProject.id}/history`, {method: 'DELETE'});
+      this.chatHistory = [];
+      this.conversationId = null;
+    },
+
     async sendChat() {
       const q = this.chatInput.trim();
       if (!q || this.chatLoading) return;
@@ -1335,10 +1364,11 @@ function app() {
         const res = await fetch(`/api/projects/${this.activeProject.id}/query`, {
           method: 'POST',
           headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({question: q, history: this.chatHistory.slice(0, -1)}),
+          body: JSON.stringify({question: q, conversation_id: this.conversationId}),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || 'Query failed');
+        this.conversationId = data.conversation_id;
         this.chatHistory.push({role: 'assistant', content: data.answer});
       } catch (e) {
         this.chatHistory.push({role: 'assistant', content: `**Error:** ${e.message}`});

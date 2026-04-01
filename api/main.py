@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import traceback
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
@@ -56,6 +56,7 @@ class SourceConfigCreate(BaseModel):
 class QueryRequest(BaseModel):
     question: str
     history: list[dict[str, str]] = []
+    conversation_id: Optional[int] = None
 
 
 # ── Project routes ────────────────────────────────────────────────────────────
@@ -281,19 +282,62 @@ def get_jira_issues(project_id: int, limit: int = 200):
 
 # ── Query / Chat route ────────────────────────────────────────────────────────
 
+def _web_chat_id(project_id: int) -> str:
+    return f"web_{project_id}"
+
+
+@app.get("/api/projects/{project_id}/history")
+def get_chat_history(project_id: int, conversation_id: Optional[int] = None):
+    db = get_db()
+    if not db.get_project(project_id):
+        raise HTTPException(404, "Project not found")
+    chat_id = _web_chat_id(project_id)
+    if conversation_id is None:
+        # Return latest conversation
+        conv_id = db.get_latest_conversation_id(chat_id, "web_user")
+    else:
+        conv_id = conversation_id
+    if conv_id is None:
+        return {"conversation_id": None, "turns": []}
+    turns = db.get_turns(conv_id, limit=200)
+    return {"conversation_id": conv_id, "turns": turns}
+
+
+@app.delete("/api/projects/{project_id}/history", status_code=204)
+def clear_chat_history(project_id: int):
+    """Start a fresh conversation (old turns are kept in DB but a new conversation is created next query)."""
+    db = get_db()
+    db.clear_web_conversation(_web_chat_id(project_id))
+
+
 @app.post("/api/projects/{project_id}/query")
 def query_project(project_id: int, body: QueryRequest):
     db = get_db()
     if not db.get_project(project_id):
         raise HTTPException(404, "Project not found")
 
+    chat_id = _web_chat_id(project_id)
+    # Reuse existing conversation or create new one
+    if body.conversation_id:
+        conv_id = body.conversation_id
+    else:
+        conv_id = db.get_or_create_conversation(chat_id, "web_user")
+
+    # Load persisted history for context (ignore client-sent history)
+    history = db.get_turns(conv_id, limit=40)
+
     chroma = get_chroma_for_project(project_id)
     brain = ProjectBrain(chroma=chroma)
     try:
-        answer = brain.answer(body.question, conversation_history=body.history)
-        return {"answer": answer}
+        answer = brain.answer(body.question, conversation_history=history)
     except Exception as e:
         raise HTTPException(500, f"Query failed: {str(e)}")
+
+    # Persist the new turn
+    db.add_turn(conv_id, "user", body.question)
+    db.add_turn(conv_id, "assistant", answer)
+
+    return {"answer": answer, "conversation_id": conv_id}
 
 
 # ── .env helper ───────────────────────────────────────────────────────────────

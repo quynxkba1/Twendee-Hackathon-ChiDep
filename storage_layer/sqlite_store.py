@@ -306,6 +306,25 @@ class SQLiteStore:
 
     # ── Conversations ────────────────────────────────────────────────────────
 
+    def get_latest_conversation_id(self, chat_id: str, user_id: str) -> "int | None":
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT id FROM conversations WHERE telegram_chat_id=? AND telegram_user_id=? "
+                "ORDER BY last_active_at DESC LIMIT 1",
+                (chat_id, user_id),
+            ).fetchone()
+            return row["id"] if row else None
+
+    def clear_web_conversation(self, chat_id: str) -> None:
+        """Delete all conversations (and their turns) for a web project chat."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT id FROM conversations WHERE telegram_chat_id=?", (chat_id,)
+            ).fetchall()
+            for row in rows:
+                conn.execute("DELETE FROM conversation_turns WHERE conversation_id=?", (row["id"],))
+            conn.execute("DELETE FROM conversations WHERE telegram_chat_id=?", (chat_id,))
+
     def get_or_create_conversation(self, chat_id: str, user_id: str) -> int:
         """Returns conversation id. Creates one if none exists for this chat+user."""
         with self._conn() as conn:
