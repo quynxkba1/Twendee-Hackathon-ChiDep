@@ -13,8 +13,9 @@ from storage_layer.embeddings import get_embedding_function
 COLLECTION_TELEGRAM = "telegram_messages"
 COLLECTION_JIRA = "jira_issues"
 COLLECTION_GDOCS = "google_docs"
+COLLECTION_UNIFIED = "unified_knowledge"
 
-ALL_COLLECTIONS = [COLLECTION_TELEGRAM, COLLECTION_JIRA, COLLECTION_GDOCS]
+ALL_COLLECTIONS = [COLLECTION_TELEGRAM, COLLECTION_JIRA, COLLECTION_GDOCS, COLLECTION_UNIFIED]
 
 # Default project slug used for legacy / bot-only usage
 DEFAULT_PROJECT = "default"
@@ -198,6 +199,20 @@ class ChromaStore:
             )
         if ids:
             self._col(COLLECTION_GDOCS).upsert(ids=ids, documents=docs, metadatas=metas)
+
+    def upsert_unified_document(
+        self,
+        doc_id: str,
+        content: str,
+        metadata: dict,
+    ) -> None:
+        """Store a synthesized unified document combining multiple sources."""
+        clean_meta = _sanitize_metadata(metadata)
+        self._col(COLLECTION_UNIFIED).upsert(
+            ids=[doc_id],
+            documents=[content],
+            metadatas=[clean_meta],
+        )
 
     # ── Query ────────────────────────────────────────────────────────────────
 

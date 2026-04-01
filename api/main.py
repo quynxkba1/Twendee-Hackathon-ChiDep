@@ -12,6 +12,7 @@ from pydantic import BaseModel
 
 from arms.google_auth import parse_ids
 from arms.registry import get_connector, SUPPORTED_SOURCES
+from arms.synthesizer import synthesize_unified_knowledge
 from brain.agent import ProjectBrain
 from config.settings import get_settings
 from storage_layer.chroma_store import ChromaStore
@@ -144,11 +145,21 @@ def delete_source(project_id: int, source_type: str):
 
 
 @app.post("/api/projects/{project_id}/sources/{source_type}/sync")
-def sync_source(project_id: int, source_type: str):
+def sync_source(project_id: int, source_type: str, force: bool = False):
     db = get_db()
     config = db.get_source_config(project_id, source_type)
     if not config:
         raise HTTPException(404, f"Source '{source_type}' not configured for this project")
+
+    if force:
+        # Clear stale ingestion log and reset sync cursor so all data is re-fetched
+        cleared = db.clear_ingestion_log(source_type)
+        if source_type == "telegram":
+            s = get_settings()
+            for chat_id in (s.telegram_monitored_chat_ids or []):
+                db.set_sync_state(f"telegram_{chat_id}", last_cursor="0")
+        elif source_type == "jira":
+            db.set_sync_state("jira", last_cursor=None)
 
     chroma = get_chroma_for_project(project_id)
 
@@ -156,7 +167,8 @@ def sync_source(project_id: int, source_type: str):
         connector = get_connector(source_type, config["credentials"], config["settings"])
         result = connector.sync(project_id, chroma, db)
         db.update_source_sync_status(project_id, source_type, "ok")
-        return {"status": "ok", "result": result}
+        extra = {"force_cleared": cleared} if force else {}
+        return {"status": "ok", "result": {**result, **extra}}
     except Exception as e:
         error_msg = str(e)
         db.update_source_sync_status(project_id, source_type, "error", error_msg)
@@ -182,6 +194,13 @@ def sync_all_sources(project_id: int):
             results[stype] = {"status": "ok", "result": connector.sync(project_id, chroma, db)}
         except Exception as e:
             results[stype] = {"status": "error", "error": str(e)}
+
+    # Synthesize unified knowledge from Jira + Telegram
+    try:
+        synth_result = synthesize_unified_knowledge(chroma, db)
+        results["unified_synthesis"] = synth_result
+    except Exception as e:
+        results["unified_synthesis_error"] = str(e)
 
     return results
 
@@ -271,7 +290,7 @@ def query_project(project_id: int, body: QueryRequest):
     chroma = get_chroma_for_project(project_id)
     brain = ProjectBrain(chroma=chroma)
     try:
-        answer = brain.answer(body.question, history=body.history)
+        answer = brain.answer(body.question, conversation_history=body.history)
         return {"answer": answer}
     except Exception as e:
         raise HTTPException(500, f"Query failed: {str(e)}")

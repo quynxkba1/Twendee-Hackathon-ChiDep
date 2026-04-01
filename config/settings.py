@@ -101,6 +101,19 @@ class Settings(BaseSettings):
     conversation_history_turns: int = 20
     rag_results_per_source: int = 5
 
+    # ── Search & RAG ──────────────────────────────────────────────────
+    search_limit: int = 10
+    content_max_chars: int = 1500
+    max_tokens: int = 4096
+    max_tool_iterations: int = 8
+    reranker_enabled: bool = True
+    query_expansion_enabled: bool = True
+
+    # ── Embeddings ────────────────────────────────────────────────────
+    # "local" = all-MiniLM-L6-v2 (no cost), "openai" = text-embedding-3-small
+    embedding_provider: str = "local"
+    openai_embedding_model: str = "text-embedding-3-small"
+
 
 _settings: Settings | None = None
 

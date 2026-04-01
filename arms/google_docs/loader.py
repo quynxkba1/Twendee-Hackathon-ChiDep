@@ -10,8 +10,8 @@ from arms.google_auth import get_google_credentials, parse_ids
 from storage_layer.chroma_store import ChromaStore
 from storage_layer.sqlite_store import SQLiteStore
 
-CHUNK_SIZE = 800        # ~target characters per chunk
-CHUNK_OVERLAP = 100     # characters overlap between chunks
+CHUNK_SIZE = 1500       # ~target characters per chunk
+CHUNK_OVERLAP = 200     # characters overlap between chunks
 
 
 def _get_credentials(credentials_file: str, token_file: str):

@@ -803,11 +803,22 @@
                     🔵 Jira Issues
                     <span style="font-size:12px;font-weight:400;color:var(--muted2);margin-left:8px;" x-text="jiraTotal + ' total in knowledge base'"></span>
                   </div>
-                  <button class="btn btn-ghost btn-sm" @click="loadJiraIssues()" :disabled="jiraLoading">
-                    <span x-show="jiraLoading" class="spinner"></span>
-                    <svg x-show="!jiraLoading" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-                    Refresh
-                  </button>
+                  <div style="display:flex;gap:6px;">
+                    <button class="btn btn-primary btn-sm" @click="syncSource('jira')" :disabled="syncingSource === 'jira'">
+                      <span x-show="syncingSource === 'jira'" class="spinner"></span>
+                      <svg x-show="syncingSource !== 'jira'" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                      <span x-show="syncingSource === 'jira'">Syncing…</span>
+                      <span x-show="syncingSource !== 'jira'">Sync Jira</span>
+                    </button>
+                    <button class="btn btn-ghost btn-sm" @click="syncSource('jira', true)" :disabled="syncingSource === 'jira'" style="color:var(--warning);border-color:rgba(251,191,36,0.3);" title="Clear stale log and re-fetch all data">
+                      ↺ Force
+                    </button>
+                    <button class="btn btn-ghost btn-sm" @click="loadJiraIssues()" :disabled="jiraLoading">
+                      <span x-show="jiraLoading" class="spinner"></span>
+                      <svg x-show="!jiraLoading" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                      Refresh
+                    </button>
+                  </div>
                 </div>
 
                 <template x-if="jiraLoading && jiraIssues.length === 0">
@@ -856,11 +867,22 @@
                       <span style="font-size:12px;font-weight:400;color:var(--muted2);margin-left:8px;" x-text="telegramTotal + ' total in knowledge base'"></span>
                     </div>
                   </div>
-                  <button class="btn btn-ghost btn-sm" @click="loadTelegramMessages()" :disabled="telegramLoading">
-                    <span x-show="telegramLoading" class="spinner"></span>
-                    <svg x-show="!telegramLoading" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-                    Refresh
-                  </button>
+                  <div style="display:flex;gap:6px;">
+                    <button class="btn btn-primary btn-sm" @click="syncSource('telegram')" :disabled="syncingSource === 'telegram'">
+                      <span x-show="syncingSource === 'telegram'" class="spinner"></span>
+                      <svg x-show="syncingSource !== 'telegram'" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                      <span x-show="syncingSource === 'telegram'">Syncing…</span>
+                      <span x-show="syncingSource !== 'telegram'">Sync Telegram</span>
+                    </button>
+                    <button class="btn btn-ghost btn-sm" @click="syncSource('telegram', true)" :disabled="syncingSource === 'telegram'" style="color:var(--warning);border-color:rgba(251,191,36,0.3);" title="Clear stale log and re-fetch all messages">
+                      ↺ Force
+                    </button>
+                    <button class="btn btn-ghost btn-sm" @click="loadTelegramMessages()" :disabled="telegramLoading">
+                      <span x-show="telegramLoading" class="spinner"></span>
+                      <svg x-show="!telegramLoading" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                      Refresh
+                    </button>
+                  </div>
                 </div>
 
                 <!-- Loading spinner -->
@@ -1234,12 +1256,22 @@ function app() {
       await this.selectProject(this.activeProject.id);
     },
 
-    async syncSource(sourceType) {
+    async syncSource(sourceType, force = false) {
       this.syncingSource = sourceType;
       try {
-        const res = await fetch(`/api/projects/${this.activeProject.id}/sources/${sourceType}/sync`, {method: 'POST'});
-        if (!res.ok) { const e = await res.json(); alert(`Sync failed: ${e.detail}`); }
-        await this.selectProject(this.activeProject.id);
+        const url = `/api/projects/${this.activeProject.id}/sources/${sourceType}/sync${force ? '?force=true' : ''}`;
+        const res = await fetch(url, {method: 'POST'});
+        const data = res.ok ? await res.json() : null;
+        if (!res.ok) { const e = data || {}; alert(`Sync failed: ${e.detail || 'Unknown error'}`); return; }
+        // Show result in sync results panel
+        if (!this.syncResults) this.syncResults = {};
+        this.syncResults = { ...this.syncResults, [sourceType]: data };
+        // Refresh the relevant data list
+        if (sourceType === 'jira') await this.loadJiraIssues();
+        else if (sourceType === 'telegram') await this.loadTelegramMessages();
+        // Refresh source status badges
+        const pres = await fetch(`/api/projects/${this.activeProject.id}`);
+        this.activeProject = await pres.json();
       } catch (e) {
         alert(`Sync error: ${e.message}`);
       } finally {

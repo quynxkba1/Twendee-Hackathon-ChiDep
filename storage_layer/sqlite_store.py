@@ -252,6 +252,12 @@ class SQLiteStore:
             ).fetchone()
             return row is not None
 
+    def clear_ingestion_log(self, source: str) -> int:
+        """Delete all ingestion_log entries for a source. Returns number of rows deleted."""
+        with self._conn() as conn:
+            cur = conn.execute("DELETE FROM ingestion_log WHERE source=?", (source,))
+            return cur.rowcount
+
     def get_ingestion_stats(self, project_id: int = 0) -> dict[str, Any]:
         with self._conn() as conn:
             rows = conn.execute(

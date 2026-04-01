@@ -23,8 +23,6 @@ import logging as _logging
 _logging.getLogger("LiteLLM").setLevel(_logging.WARNING)
 _logging.getLogger("litellm").setLevel(_logging.WARNING)
 
-MAX_TOOL_ITERATIONS = 5
-MAX_TOKENS = 1024
 _RETRY_DELAYS = [5, 15, 30]  # seconds to wait on rate limit, per attempt
 
 
@@ -33,8 +31,10 @@ class ProjectBrain:
         settings = get_settings()
         self.model = self._resolve_model(settings)
         self.system_prompt = build_system_prompt(settings.project_name)
-        self.tool_handler = ToolHandler(chroma)
+        self.tool_handler = ToolHandler(chroma, model=self.model, settings=settings)
         self.history_turns = settings.conversation_history_turns
+        self._max_tokens = getattr(settings, "max_tokens", 4096)
+        self._max_tool_iterations = getattr(settings, "max_tool_iterations", 8)
 
         # Set API keys for LiteLLM via environment variables (its preferred method)
         if settings.anthropic_api_key:
@@ -69,7 +69,6 @@ class ProjectBrain:
         history = conversation_history or []
         trimmed = self._trim_history(history)
 
-        # System message goes first in the messages list (LiteLLM handles conversion)
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": self.system_prompt},
             *trimmed,
@@ -78,7 +77,7 @@ class ProjectBrain:
 
         tool_used = False
 
-        for iteration in range(MAX_TOOL_ITERATIONS):
+        for iteration in range(self._max_tool_iterations):
             response = self._call_with_retry(messages)
 
             choice = response.choices[0]
@@ -148,7 +147,7 @@ class ProjectBrain:
                     messages=messages,
                     tools=TOOL_DEFINITIONS,
                     tool_choice="auto",
-                    max_tokens=MAX_TOKENS,
+                    max_tokens=self._max_tokens,
                 )
             except litellm.RateLimitError:
                 if attempt == len(_RETRY_DELAYS):

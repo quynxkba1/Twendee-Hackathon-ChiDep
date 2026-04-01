@@ -10,6 +10,7 @@ from storage_layer.chroma_store import (
     COLLECTION_TELEGRAM,
     COLLECTION_JIRA,
     COLLECTION_GDOCS,
+    COLLECTION_UNIFIED,
 )
 
 # ── Tool definitions (OpenAI/LiteLLM format — works with all providers) ───────
@@ -36,9 +37,9 @@ TOOL_DEFINITIONS = [
                         "type": "array",
                         "items": {
                             "type": "string",
-                            "enum": ["telegram_messages", "jira_issues", "google_docs"],
+                            "enum": ["telegram_messages", "jira_issues", "google_docs", "unified_knowledge"],
                         },
-                        "description": "Sources to search. Omit to search all three.",
+                        "description": "Sources to search. Omit to search all.",
                     },
                     "date_from": {
                         "type": "string",
@@ -203,22 +204,28 @@ def _iso_to_unix(date_str: str | None) -> int | None:
         return None
 
 
-def _format_result(result: dict) -> dict:
-    """Convert a raw ChromaDB result to a clean dict for Claude."""
+def _format_result(result: dict, max_chars: int = 1500) -> dict:
+    """Convert a raw ChromaDB result to a clean dict for the LLM."""
     return {
         "source": result["source"],
-        "content": result["document"][:600],  # Cap per-result size
+        "content": result["document"][:max_chars],
         "metadata": {
             k: v for k, v in result["metadata"].items()
-            if k not in ("chunk_index", "total_chunks")  # Reduce noise
+            if k not in ("chunk_index", "total_chunks")
         },
-        "relevance_score": round(1 - result.get("distance", 0), 3),
+        "relevance_score": round(result.get("reranker_score", 1 - result.get("distance", 0)), 3),
     }
 
 
 class ToolHandler:
-    def __init__(self, chroma: ChromaStore):
+    def __init__(self, chroma: ChromaStore, model: str = "", settings=None):
         self.chroma = chroma
+        self.model = model
+        self._settings = settings
+        self._content_max_chars = getattr(settings, "content_max_chars", 1500) if settings else 1500
+        self._search_limit = getattr(settings, "search_limit", 10) if settings else 10
+        self._reranker_enabled = getattr(settings, "reranker_enabled", True) if settings else True
+        self._query_expansion_enabled = getattr(settings, "query_expansion_enabled", True) if settings else True
 
     def handle(self, tool_name: str, tool_input: dict) -> str:
         """Dispatch tool call and return JSON string result."""
@@ -243,21 +250,53 @@ class ToolHandler:
     def _search_knowledge(self, params: dict) -> dict:
         query = params.get("query", "")
         sources = params.get("sources") or None
-        limit = min(int(params.get("limit", 3) or 3), 8)
+        limit = min(int(params.get("limit", self._search_limit) or self._search_limit), 20)
         date_from = _iso_to_unix(params.get("date_from"))
         date_to = _iso_to_unix(params.get("date_to"))
 
-        results = self.chroma.query(
-            query_text=query,
-            sources=sources,
-            limit=limit,
-            date_from_unix=date_from,
-            date_to_unix=date_to,
-        )
+        # --- Query expansion: generate variants for better recall ---
+        queries = [query]
+        if self._query_expansion_enabled and self.model and len(query) > 10:
+            try:
+                from brain.query_expander import expand_query
+                queries = expand_query(query, self.model, max_variants=2)
+            except Exception:
+                queries = [query]
+
+        # --- Multi-query retrieval: fetch candidates for each query variant ---
+        seen_ids: set[str] = set()
+        all_candidates: list[dict] = []
+
+        for q in queries:
+            results = self.chroma.query(
+                query_text=q,
+                sources=sources,
+                limit=limit,
+                date_from_unix=date_from,
+                date_to_unix=date_to,
+            )
+            for r in results:
+                # Deduplicate by document content hash
+                doc_key = r.get("document", "")[:100]
+                if doc_key not in seen_ids:
+                    seen_ids.add(doc_key)
+                    all_candidates.append(r)
+
+        # --- Rerank candidates ---
+        if self._reranker_enabled and len(all_candidates) > 1:
+            try:
+                from brain.reranker import rerank
+                all_candidates = rerank(query, all_candidates, top_k=limit)
+            except Exception:
+                all_candidates = all_candidates[:limit]
+        else:
+            all_candidates = all_candidates[:limit]
+
         return {
-            "results": [_format_result(r) for r in results],
-            "count": len(results),
+            "results": [_format_result(r, self._content_max_chars) for r in all_candidates],
+            "count": len(all_candidates),
             "query": query,
+            "query_variants": queries if len(queries) > 1 else None,
         }
 
     def _get_jira_issue(self, params: dict) -> dict:
@@ -347,13 +386,11 @@ class ToolHandler:
                 limit=100,
             )
         elif doc_title:
-            # Search by title similarity
             results = self.chroma.query(
                 query_text=doc_title,
                 sources=[COLLECTION_GDOCS],
                 limit=10,
             )
-            # Get the top doc_id
             if not results:
                 return {"error": f"No document found matching '{doc_title}'"}
             top_doc_id = results[0]["metadata"].get("doc_id", "")
@@ -368,7 +405,6 @@ class ToolHandler:
         if not chunks:
             return {"error": "Document not found"}
 
-        # Sort chunks by index and assemble
         chunks.sort(key=lambda x: int(x["metadata"].get("chunk_index", 0)))
         full_text = "\n\n".join(c["document"] for c in chunks)
         meta = chunks[0]["metadata"]
@@ -378,7 +414,7 @@ class ToolHandler:
             "title": meta.get("doc_title"),
             "url": meta.get("url"),
             "owner": meta.get("owner"),
-            "content": full_text[:8000],  # Cap to avoid context overflow
+            "content": full_text[:8000],
             "chunk_count": len(chunks),
         }
 
@@ -388,7 +424,6 @@ class ToolHandler:
 
         all_issues = self.chroma.get_by_metadata(COLLECTION_JIRA, where={}, limit=500)
 
-        # Filter by sprint name (partial match)
         matching = [
             i for i in all_issues
             if sprint_name in i["metadata"].get("sprint_name", "").lower()
@@ -397,7 +432,6 @@ class ToolHandler:
         if not matching:
             return {"error": f"No issues found for sprint matching '{sprint_name}'"}
 
-        # Group by status
         by_status: dict[str, list[dict]] = {}
         for issue in matching:
             status = issue["metadata"].get("status", "Unknown")
@@ -423,20 +457,18 @@ class ToolHandler:
         topic = params.get("topic", "")
         results: list[dict] = []
 
-        # Telegram messages from person
         tg_items = self.chroma.get_by_metadata(COLLECTION_TELEGRAM, where={}, limit=500)
         tg_from_person = [
             i for i in tg_items
             if person in i["metadata"].get("sender_name", "").lower()
         ]
         if topic:
-            # Further filter by topic relevance via semantic search
             tg_search = self.chroma.query(
                 query_text=f"{person} {topic}",
                 sources=[COLLECTION_TELEGRAM],
                 limit=10,
             )
-            results.extend([_format_result(r) for r in tg_search])
+            results.extend([_format_result(r, self._content_max_chars) for r in tg_search])
         else:
             for item in tg_from_person[:10]:
                 results.append({
@@ -445,7 +477,6 @@ class ToolHandler:
                     "metadata": item["metadata"],
                 })
 
-        # Jira issues assigned to person
         jira_items = self.chroma.get_by_metadata(COLLECTION_JIRA, where={}, limit=500)
         jira_assigned = [
             {
@@ -472,5 +503,6 @@ class ToolHandler:
                 "telegram_messages": chroma_stats.get(COLLECTION_TELEGRAM, 0),
                 "jira_issues": chroma_stats.get(COLLECTION_JIRA, 0),
                 "google_docs_chunks": chroma_stats.get(COLLECTION_GDOCS, 0),
+                "unified_knowledge": chroma_stats.get(COLLECTION_UNIFIED, 0),
             }
         }
