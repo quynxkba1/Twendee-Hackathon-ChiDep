@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Project Brain</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <style>
+    [x-cloak] { display: none !important; }
+    .prose-chat { line-height: 1.6; }
+    .prose-chat p { margin-bottom: 0.5rem; }
+    .prose-chat ul { list-style: disc; padding-left: 1.2rem; margin-bottom: 0.5rem; }
+    .prose-chat ol { list-style: decimal; padding-left: 1.2rem; margin-bottom: 0.5rem; }
+    .prose-chat code { background: rgba(0,0,0,0.15); padding: 0.1rem 0.3rem; border-radius: 3px; font-size: 0.85em; }
+    .prose-chat pre { background: rgba(0,0,0,0.2); padding: 0.75rem; border-radius: 6px; overflow-x: auto; margin-bottom: 0.5rem; }
+    .prose-chat pre code { background: none; padding: 0; }
+    .prose-chat strong { font-weight: 600; }
+    .prose-chat h1,.prose-chat h2,.prose-chat h3 { font-weight: 700; margin-bottom: 0.25rem; }
+    .chat-scroll { scroll-behavior: smooth; }
+    .animate-pulse-slow { animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+    .sidebar-width { width: 320px; min-width: 320px; }
+    @keyframes spin-slow { to { transform: rotate(360deg); } }
+    .spinner { animation: spin-slow 1s linear infinite; }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .scrollbar-thin::-webkit-scrollbar { width: 4px; }
+    .scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 2px; }
+  </style>
+</head>
+<body class="h-full bg-gray-950 text-gray-100 font-sans antialiased" x-data="app()" x-init="init()">
+
+<!-- ── Top Bar ───────────────────────────────────────────────────────────── -->
+<div class="fixed top-0 left-0 right-0 z-50 h-14 bg-gray-900 border-b border-gray-800 flex items-center px-5 gap-4">
+  <div class="flex items-center gap-2">
+    <div class="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-sm font-bold">PB</div>
+    <span class="font-semibold text-white" x-text="stats.project_name || 'Project Brain'"></span>
+    <span class="text-gray-500 text-xs" x-text="stats.model ? '· ' + stats.model : ''"></span>
+  </div>
+  <div class="flex-1"></div>
+
+  <!-- Status indicators -->
+  <div class="flex items-center gap-4 text-xs">
+    <div class="flex items-center gap-1.5" title="Telegram messages">
+      <span class="status-dot bg-blue-400"></span>
+      <span class="text-gray-400" x-text="(stats.knowledge_base?.telegram_messages || 0) + ' msgs'"></span>
+    </div>
+    <div class="flex items-center gap-1.5" title="Jira issues">
+      <span class="status-dot bg-orange-400"></span>
+      <span class="text-gray-400" x-text="(stats.knowledge_base?.jira_issues || 0) + ' tickets'"></span>
+    </div>
+    <div class="flex items-center gap-1.5" title="Google Docs chunks">
+      <span class="status-dot bg-green-400"></span>
+      <span class="text-gray-400" x-text="(stats.knowledge_base?.google_docs_chunks || 0) + ' doc chunks'"></span>
+    </div>
+  </div>
+
+  <!-- Tab switcher -->
+  <div class="flex bg-gray-800 rounded-lg p-1 gap-1">
+    <button @click="activeTab='chat'" :class="activeTab==='chat' ? 'bg-gray-700 text-white' : 'text-gray-400 hover:text-white'"
+      class="px-3 py-1 rounded-md text-xs font-medium transition-colors">Chat</button>
+    <button @click="activeTab='activity'; loadActivity()" :class="activeTab==='activity' ? 'bg-gray-700 text-white' : 'text-gray-400 hover:text-white'"
+      class="px-3 py-1 rounded-md text-xs font-medium transition-colors">Activity</button>
+    <button @click="activeTab='ingest'" :class="activeTab==='ingest' ? 'bg-gray-700 text-white' : 'text-gray-400 hover:text-white'"
+      class="px-3 py-1 rounded-md text-xs font-medium transition-colors">Ingest</button>
+  </div>
+</div>
+
+<!-- ── Main Layout ───────────────────────────────────────────────────────── -->
+<div class="flex h-full pt-14">
+
+  <!-- ── Left Sidebar ───────────────────────────────────────────────────── -->
+  <div class="sidebar-width bg-gray-900 border-r border-gray-800 flex flex-col h-full overflow-hidden">
+
+    <!-- Quick actions -->
+    <div class="p-4 border-b border-gray-800">
+      <p class="text-xs text-gray-500 uppercase tracking-wider mb-3 font-medium">Quick Questions</p>
+      <div class="flex flex-col gap-1.5">
+        <template x-for="q in quickQuestions" :key="q">
+          <button @click="sendQuick(q)"
+            class="text-left text-xs text-gray-300 hover:text-white hover:bg-gray-800 px-3 py-2 rounded-lg transition-colors truncate">
+            💬 <span x-text="q"></span>
+          </button>
+        </template>
+      </div>
+    </div>
+
+    <!-- Sessions -->
+    <div class="p-4 border-b border-gray-800">
+      <div class="flex items-center justify-between mb-3">
+        <p class="text-xs text-gray-500 uppercase tracking-wider font-medium">Session</p>
+        <button @click="clearSession()" class="text-xs text-gray-500 hover:text-red-400 transition-colors">Clear</button>
+      </div>
+      <div class="text-xs text-gray-400">
+        <span x-text="messages.length / 2 | 0"></span> turns · session: <span class="font-mono text-gray-500" x-text="sessionId.slice(0,8)"></span>
+      </div>
+    </div>
+
+    <!-- KB Stats -->
+    <div class="p-4 flex-1 overflow-y-auto scrollbar-thin">
+      <p class="text-xs text-gray-500 uppercase tracking-wider mb-3 font-medium">Knowledge Base</p>
+
+      <div class="space-y-3">
+        <div class="bg-gray-800 rounded-lg p-3">
+          <div class="flex items-center gap-2 mb-1">
+            <span class="text-blue-400">📱</span>
+            <span class="text-xs font-medium text-gray-300">Telegram</span>
+          </div>
+          <div class="text-lg font-bold text-white" x-text="(stats.knowledge_base?.telegram_messages || 0).toLocaleString()"></div>
+          <div class="text-xs text-gray-500">messages indexed</div>
+          <div class="text-xs text-gray-600 mt-1" x-text="stats.sync_state?.telegram?.last_sync ? 'Synced ' + formatDate(stats.sync_state.telegram.last_sync) : 'Not synced'"></div>
+        </div>
+
+        <div class="bg-gray-800 rounded-lg p-3">
+          <div class="flex items-center gap-2 mb-1">
+            <span class="text-orange-400">🎫</span>
+            <span class="text-xs font-medium text-gray-300">Jira</span>
+          </div>
+          <div class="text-lg font-bold text-white" x-text="(stats.knowledge_base?.jira_issues || 0).toLocaleString()"></div>
+          <div class="text-xs text-gray-500">issues indexed</div>
+          <div class="text-xs text-gray-600 mt-1" x-text="stats.sync_state?.jira?.last_sync ? 'Synced ' + formatDate(stats.sync_state.jira.last_sync) : 'Not synced'"></div>
+        </div>
+
+        <div class="bg-gray-800 rounded-lg p-3">
+          <div class="flex items-center gap-2 mb-1">
+            <span class="text-green-400">📄</span>
+            <span class="text-xs font-medium text-gray-300">Google Docs</span>
+          </div>
+          <div class="text-lg font-bold text-white" x-text="(stats.knowledge_base?.google_docs_chunks || 0).toLocaleString()"></div>
+          <div class="text-xs text-gray-500">chunks indexed</div>
+          <div class="text-xs text-gray-600 mt-1" x-text="stats.sync_state?.google_docs?.last_sync ? 'Synced ' + formatDate(stats.sync_state.google_docs.last_sync) : 'Not synced'"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Main Content ────────────────────────────────────────────────────── -->
+  <div class="flex-1 flex flex-col h-full overflow-hidden">
+
+    <!-- ── CHAT TAB ──────────────────────────────────────────────────────── -->
+    <div x-show="activeTab==='chat'" class="flex-1 flex flex-col h-full overflow-hidden">
+
+      <!-- Messages -->
+      <div id="chat-messages" class="flex-1 overflow-y-auto scrollbar-thin px-6 py-6 space-y-5 chat-scroll">
+
+        <!-- Empty state -->
+        <div x-show="messages.length === 0" class="flex flex-col items-center justify-center h-full text-center">
+          <div class="w-16 h-16 rounded-2xl bg-indigo-600/20 border border-indigo-600/30 flex items-center justify-center text-3xl mb-4">🧠</div>
+          <h2 class="text-xl font-semibold text-white mb-2">Project Brain</h2>
+          <p class="text-gray-400 text-sm max-w-md">
+            Ask anything about your project — decisions, blockers, sprint status, team activity, risks, or documentation.
+          </p>
+          <div class="grid grid-cols-2 gap-2 mt-6 max-w-lg w-full">
+            <template x-for="q in quickQuestions.slice(0,4)" :key="q">
+              <button @click="sendQuick(q)"
+                class="text-left text-xs text-gray-300 hover:text-white hover:bg-gray-800 border border-gray-800 hover:border-gray-700 px-3 py-2.5 rounded-xl transition-all">
+                <span x-text="q"></span>
+              </button>
+            </template>
+          </div>
+        </div>
+
+        <!-- Message list -->
+        <template x-for="(msg, i) in messages" :key="i">
+          <div :class="msg.role === 'user' ? 'flex justify-end' : 'flex justify-start'">
+
+            <!-- Assistant bubble -->
+            <template x-if="msg.role === 'assistant'">
+              <div class="flex gap-3 max-w-3xl">
+                <div class="w-8 h-8 rounded-full bg-indigo-600 flex items-center justify-center text-xs font-bold shrink-0 mt-0.5">PB</div>
+                <div class="bg-gray-800 rounded-2xl rounded-tl-sm px-4 py-3 text-sm text-gray-100 prose-chat"
+                  x-html="renderMarkdown(msg.content)"></div>
+              </div>
+            </template>
+
+            <!-- User bubble -->
+            <template x-if="msg.role === 'user'">
+              <div class="flex gap-3 max-w-2xl">
+                <div class="bg-indigo-600 rounded-2xl rounded-tr-sm px-4 py-3 text-sm text-white">
+                  <span x-text="msg.content"></span>
+                </div>
+                <div class="w-8 h-8 rounded-full bg-gray-700 flex items-center justify-center text-xs font-bold shrink-0 mt-0.5">You</div>
+              </div>
+            </template>
+          </div>
+        </template>
+
+        <!-- Loading indicator -->
+        <div x-show="loading" class="flex justify-start">
+          <div class="flex gap-3 max-w-3xl">
+            <div class="w-8 h-8 rounded-full bg-indigo-600 flex items-center justify-center text-xs font-bold shrink-0">PB</div>
+            <div class="bg-gray-800 rounded-2xl rounded-tl-sm px-4 py-3">
+              <div class="flex gap-1 items-center">
+                <div class="w-2 h-2 bg-indigo-400 rounded-full animate-bounce" style="animation-delay:0ms"></div>
+                <div class="w-2 h-2 bg-indigo-400 rounded-full animate-bounce" style="animation-delay:150ms"></div>
+                <div class="w-2 h-2 bg-indigo-400 rounded-full animate-bounce" style="animation-delay:300ms"></div>
+                <span class="text-xs text-gray-500 ml-2" x-text="loadingMsg"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Error -->
+        <div x-show="error" class="flex justify-start">
+          <div class="bg-red-900/40 border border-red-800 rounded-xl px-4 py-3 text-sm text-red-300 max-w-lg">
+            ⚠️ <span x-text="error"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Input area -->
+      <div class="border-t border-gray-800 bg-gray-900 px-6 py-4">
+        <div class="flex gap-3 items-end">
+          <div class="flex-1 bg-gray-800 border border-gray-700 focus-within:border-indigo-500 rounded-xl px-4 py-3 transition-colors">
+            <textarea
+              x-model="inputText"
+              @keydown.enter.exact.prevent="send()"
+              @keydown.enter.shift.exact="inputText += '\n'"
+              placeholder="Ask about your project... (Enter to send, Shift+Enter for newline)"
+              rows="1"
+              class="w-full bg-transparent text-sm text-white placeholder-gray-500 resize-none outline-none"
+              :disabled="loading"
+              x-ref="input"
+              @input="autoResize($event.target)"
+            ></textarea>
+          </div>
+          <button @click="send()" :disabled="loading || !inputText.trim()"
+            class="w-10 h-10 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:bg-gray-700 disabled:cursor-not-allowed flex items-center justify-center transition-colors shrink-0">
+            <svg x-show="!loading" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/>
+            </svg>
+            <svg x-show="loading" class="w-4 h-4 spinner" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 12a8 8 0 018-8v8z"/>
+            </svg>
+          </button>
+        </div>
+        <p class="text-xs text-gray-600 mt-2">Answers are grounded in Telegram, Jira, and Google Docs data.</p>
+      </div>
+    </div>
+
+    <!-- ── ACTIVITY TAB ──────────────────────────────────────────────────── -->
+    <div x-show="activeTab==='activity'" x-cloak class="flex-1 overflow-y-auto scrollbar-thin p-6">
+      <div class="flex items-center justify-between mb-6">
+        <h2 class="text-lg font-semibold">Recent Activity</h2>
+        <div class="flex items-center gap-3">
+          <select x-model="activityDays" @change="loadActivity()"
+            class="bg-gray-800 border border-gray-700 rounded-lg px-3 py-1.5 text-sm text-gray-300">
+            <option value="3">Last 3 days</option>
+            <option value="7" selected>Last 7 days</option>
+            <option value="14">Last 14 days</option>
+            <option value="30">Last 30 days</option>
+          </select>
+          <button @click="loadActivity()" class="bg-gray-800 hover:bg-gray-700 px-3 py-1.5 rounded-lg text-sm transition-colors">
+            Refresh
+          </button>
+        </div>
+      </div>
+
+      <div x-show="activityLoading" class="flex justify-center py-12">
+        <div class="text-gray-500 flex items-center gap-2">
+          <svg class="w-4 h-4 spinner" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 12a8 8 0 018-8v8z"/>
+          </svg>
+          Loading activity...
+        </div>
+      </div>
+
+      <div x-show="!activityLoading && activity.length === 0" class="text-center py-12 text-gray-500">
+        No activity found in the last <span x-text="activityDays"></span> days.
+      </div>
+
+      <div class="space-y-3">
+        <template x-for="(item, i) in activity" :key="i">
+          <div class="bg-gray-900 border border-gray-800 rounded-xl p-4 hover:border-gray-700 transition-colors">
+            <div class="flex items-start gap-3">
+              <!-- Source icon -->
+              <div :class="{
+                'bg-blue-500/20 text-blue-400': item.source === 'telegram_messages',
+                'bg-orange-500/20 text-orange-400': item.source === 'jira_issues',
+                'bg-green-500/20 text-green-400': item.source === 'google_docs'
+              }" class="w-8 h-8 rounded-lg flex items-center justify-center text-sm shrink-0">
+                <span x-text="item.source === 'telegram_messages' ? '📱' : item.source === 'jira_issues' ? '🎫' : '📄'"></span>
+              </div>
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center gap-2 mb-1">
+                  <span class="text-xs font-medium" :class="{
+                    'text-blue-400': item.source === 'telegram_messages',
+                    'text-orange-400': item.source === 'jira_issues',
+                    'text-green-400': item.source === 'google_docs'
+                  }" x-text="item.source.replace('_', ' ')"></span>
+                  <span class="text-xs text-gray-600" x-text="item.metadata?.sender_name || item.metadata?.issue_key || item.metadata?.doc_title || ''"></span>
+                  <span class="ml-auto text-xs text-gray-600" x-text="formatTs(item.timestamp)"></span>
+                </div>
+                <p class="text-sm text-gray-300 line-clamp-3" x-text="item.content"></p>
+              </div>
+            </div>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <!-- ── INGEST TAB ────────────────────────────────────────────────────── -->
+    <div x-show="activeTab==='ingest'" x-cloak class="flex-1 overflow-y-auto scrollbar-thin p-6">
+      <h2 class="text-lg font-semibold mb-6">Data Ingestion</h2>
+
+      <div class="grid grid-cols-1 gap-4 max-w-2xl">
+
+        <!-- Jira -->
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+          <div class="flex items-center gap-3 mb-4">
+            <div class="w-10 h-10 rounded-xl bg-orange-500/20 flex items-center justify-center text-xl">🎫</div>
+            <div>
+              <h3 class="font-medium text-white">Jira Issues</h3>
+              <p class="text-xs text-gray-500" x-text="stats.knowledge_base?.jira_issues + ' issues currently indexed'"></p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 mb-3">
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" x-model="ingestJiraFull" class="rounded">
+              <span class="text-sm text-gray-400">Full re-sync (slower)</span>
+            </label>
+          </div>
+          <div class="flex gap-2">
+            <button @click="runIngest('jira', ingestJiraFull)"
+              :disabled="ingestStatus.jira === 'running'"
+              class="flex-1 bg-orange-600 hover:bg-orange-500 disabled:bg-gray-700 disabled:cursor-not-allowed px-4 py-2 rounded-lg text-sm font-medium transition-colors">
+              <span x-show="ingestStatus.jira !== 'running'">Sync Jira</span>
+              <span x-show="ingestStatus.jira === 'running'">Syncing...</span>
+            </button>
+          </div>
+          <p x-show="ingestResults.jira" class="text-xs mt-2 text-green-400" x-text="ingestResults.jira"></p>
+          <p x-show="ingestErrors.jira" class="text-xs mt-2 text-red-400" x-text="ingestErrors.jira"></p>
+          <p class="text-xs text-gray-600 mt-2" x-text="stats.sync_state?.jira?.last_sync ? 'Last sync: ' + formatDate(stats.sync_state.jira.last_sync) : 'Never synced'"></p>
+        </div>
+
+        <!-- Google Docs -->
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+          <div class="flex items-center gap-3 mb-4">
+            <div class="w-10 h-10 rounded-xl bg-green-500/20 flex items-center justify-center text-xl">📄</div>
+            <div>
+              <h3 class="font-medium text-white">Google Docs</h3>
+              <p class="text-xs text-gray-500" x-text="stats.knowledge_base?.google_docs_chunks + ' chunks currently indexed'"></p>
+            </div>
+          </div>
+          <button @click="runIngest('google_docs', false)"
+            :disabled="ingestStatus.google_docs === 'running'"
+            class="w-full bg-green-600 hover:bg-green-500 disabled:bg-gray-700 disabled:cursor-not-allowed px-4 py-2 rounded-lg text-sm font-medium transition-colors">
+            <span x-show="ingestStatus.google_docs !== 'running'">Sync Google Docs</span>
+            <span x-show="ingestStatus.google_docs === 'running'">Syncing...</span>
+          </button>
+          <p x-show="ingestResults.google_docs" class="text-xs mt-2 text-green-400" x-text="ingestResults.google_docs"></p>
+          <p x-show="ingestErrors.google_docs" class="text-xs mt-2 text-red-400" x-text="ingestErrors.google_docs"></p>
+          <p class="text-xs text-gray-600 mt-2" x-text="stats.sync_state?.google_docs?.last_sync ? 'Last sync: ' + formatDate(stats.sync_state.google_docs.last_sync) : 'Never synced'"></p>
+        </div>
+
+        <!-- Telegram note -->
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-5 opacity-75">
+          <div class="flex items-center gap-3 mb-3">
+            <div class="w-10 h-10 rounded-xl bg-blue-500/20 flex items-center justify-center text-xl">📱</div>
+            <div>
+              <h3 class="font-medium text-white">Telegram</h3>
+              <p class="text-xs text-gray-500" x-text="stats.knowledge_base?.telegram_messages + ' messages currently indexed'"></p>
+            </div>
+          </div>
+          <p class="text-xs text-gray-500">Telegram ingestion is done via CLI (requires phone authentication):</p>
+          <code class="block bg-gray-800 rounded-lg px-3 py-2 text-xs text-gray-300 mt-2 font-mono">python3 -m scripts.ingest_telegram_api</code>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+function app() {
+  return {
+    activeTab: 'chat',
+    messages: [],
+    inputText: '',
+    loading: false,
+    loadingMsg: 'Searching knowledge base...',
+    error: null,
+    sessionId: 'web-' + Math.random().toString(36).slice(2, 10),
+    stats: { knowledge_base: {}, sync_state: {} },
+    activity: [],
+    activityLoading: false,
+    activityDays: 7,
+    ingestJiraFull: false,
+    ingestStatus: {},
+    ingestResults: {},
+    ingestErrors: {},
+
+    quickQuestions: [
+      'What are the current blockers?',
+      'What happened this week?',
+      'Who is working on what?',
+      'What is the sprint status?',
+      'Any risks I should know about?',
+      'What decisions were made recently?',
+      'Summarize the project progress',
+      'What are the open Jira issues?',
+    ],
+
+    async init() {
+      await this.loadStats();
+      this.$nextTick(() => this.$refs.input?.focus());
+    },
+
+    async loadStats() {
+      try {
+        const res = await fetch('/api/stats');
+        const data = await res.json();
+        if (res.ok && data.knowledge_base) {
+          this.stats = data;
+        } else {
+          console.error('Stats error:', data.error || data);
+        }
+      } catch (e) {
+        console.error('Stats load failed', e);
+      }
+    },
+
+    async loadActivity() {
+      this.activityLoading = true;
+      try {
+        const res = await fetch(`/api/activity?days=${this.activityDays}&limit=30`);
+        const data = await res.json();
+        this.activity = data.results || [];
+      } catch (e) {
+        this.activity = [];
+      } finally {
+        this.activityLoading = false;
+      }
+    },
+
+    async send() {
+      const text = this.inputText.trim();
+      if (!text || this.loading) return;
+      this.inputText = '';
+      this.error = null;
+      this.messages.push({ role: 'user', content: text });
+      this.loading = true;
+      this.loadingMsg = 'Searching knowledge base...';
+
+      // Rotate loading messages
+      const msgs = [
+        'Searching knowledge base...',
+        'Analyzing Jira issues...',
+        'Checking Telegram history...',
+        'Reviewing documents...',
+        'Generating response...',
+      ];
+      let mi = 0;
+      const ticker = setInterval(() => {
+        mi = (mi + 1) % msgs.length;
+        this.loadingMsg = msgs[mi];
+      }, 2500);
+
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: text, session_id: this.sessionId }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.detail || `HTTP ${res.status}`);
+        }
+        const data = await res.json();
+        this.messages.push({ role: 'assistant', content: data.response });
+        this.$nextTick(() => this.scrollToBottom());
+      } catch (e) {
+        this.error = e.message || 'Request failed. Check that the server is running.';
+      } finally {
+        clearInterval(ticker);
+        this.loading = false;
+        this.$nextTick(() => this.$refs.input?.focus());
+      }
+    },
+
+    sendQuick(q) {
+      this.inputText = q;
+      this.activeTab = 'chat';
+      this.$nextTick(() => this.send());
+    },
+
+    async clearSession() {
+      await fetch(`/api/chat/${this.sessionId}`, { method: 'DELETE' });
+      this.messages = [];
+      this.error = null;
+      this.sessionId = 'web-' + Math.random().toString(36).slice(2, 10);
+    },
+
+    async runIngest(source, fullSync) {
+      this.ingestStatus[source] = 'running';
+      this.ingestResults[source] = '';
+      this.ingestErrors[source] = '';
+      try {
+        const res = await fetch('/api/ingest', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ source, full_sync: fullSync }),
+        });
+        let data;
+        try { data = await res.json(); } catch { data = {}; }
+        if (!res.ok) throw new Error(data.error || data.detail || `HTTP ${res.status}`);
+        this.ingestResults[source] = `✓ Ingested ${data.ingested || 0} items`;
+        await this.loadStats();
+      } catch (e) {
+        this.ingestErrors[source] = '✗ ' + (e.message || 'Failed');
+      } finally {
+        this.ingestStatus[source] = 'done';
+      }
+    },
+
+    renderMarkdown(text) {
+      if (!text) return '';
+      return marked.parse(text, { breaks: true, gfm: true });
+    },
+
+    scrollToBottom() {
+      const el = document.getElementById('chat-messages');
+      if (el) el.scrollTop = el.scrollHeight;
+    },
+
+    autoResize(el) {
+      el.style.height = 'auto';
+      el.style.height = Math.min(el.scrollHeight, 160) + 'px';
+    },
+
+    formatDate(iso) {
+      if (!iso) return '';
+      try {
+        return new Date(iso).toLocaleString('en-US', {
+          month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+        });
+      } catch { return iso; }
+    },
+
+    formatTs(ts) {
+      if (!ts) return '';
+      try {
+        const d = ts > 1e10 ? new Date(ts * 1000) : new Date(ts);
+        return d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      } catch { return ''; }
+    },
+  };
+}
+</script>
+</body>
+</html>

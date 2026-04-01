@@ -1,0 +1,1370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Project Brain</title>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #080b14;
+      --surface: rgba(255,255,255,0.04);
+      --surface-solid: #0e1120;
+      --surface2: rgba(255,255,255,0.07);
+      --border: rgba(255,255,255,0.08);
+      --border-bright: rgba(255,255,255,0.14);
+      --accent: #7c6bff;
+      --accent2: #a78bfa;
+      --accent3: #38bdf8;
+      --glow: rgba(124,107,255,0.35);
+      --text: #f0f2fc;
+      --muted: #6b7280;
+      --muted2: #9ca3af;
+      --success: #34d399;
+      --error: #f87171;
+      --warning: #fbbf24;
+      --grad1: linear-gradient(135deg, #7c6bff 0%, #a78bfa 50%, #38bdf8 100%);
+      --grad2: linear-gradient(135deg, #1e1b4b 0%, #0f172a 100%);
+    }
+
+    html, body { height: 100%; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', -apple-system, sans-serif;
+      font-size: 14px;
+      min-height: 100vh;
+      overflow: hidden;
+    }
+
+    /* Animated background */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 80% 60% at 20% 0%, rgba(124,107,255,0.12) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 50% at 80% 100%, rgba(56,189,248,0.08) 0%, transparent 60%),
+        radial-gradient(ellipse 40% 40% at 60% 30%, rgba(167,139,250,0.06) 0%, transparent 50%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .app { display: flex; height: 100vh; position: relative; z-index: 1; }
+
+    /* ── Sidebar ───────────────────────────────────────────────────────── */
+    .sidebar {
+      width: 280px;
+      min-width: 280px;
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid var(--border);
+      background: rgba(8,11,20,0.8);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+    }
+
+    .sidebar-brand {
+      padding: 24px 20px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand-logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 4px;
+    }
+    .brand-icon {
+      width: 36px; height: 36px;
+      background: var(--grad1);
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+      box-shadow: 0 0 20px var(--glow);
+    }
+    .brand-name { font-size: 17px; font-weight: 800; letter-spacing: -0.3px; background: var(--grad1); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .brand-tagline { font-size: 11px; color: var(--muted); letter-spacing: 0.3px; }
+
+    .project-list { flex: 1; overflow-y: auto; padding: 12px 10px; }
+    .project-list-label { font-size: 10px; font-weight: 700; color: var(--muted); letter-spacing: 1.2px; text-transform: uppercase; padding: 0 10px; margin-bottom: 8px; }
+
+    .project-item {
+      padding: 11px 14px;
+      border-radius: 10px;
+      cursor: pointer;
+      margin-bottom: 3px;
+      transition: all 0.2s;
+      border: 1px solid transparent;
+      position: relative;
+      overflow: hidden;
+    }
+    .project-item:hover { background: var(--surface2); border-color: var(--border); }
+    .project-item.active {
+      background: linear-gradient(135deg, rgba(124,107,255,0.2) 0%, rgba(56,189,248,0.1) 100%);
+      border-color: rgba(124,107,255,0.4);
+    }
+    .project-item.active::before {
+      content: '';
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 3px;
+      background: var(--grad1);
+      border-radius: 0 2px 2px 0;
+    }
+    .project-name { font-weight: 600; font-size: 13px; color: var(--text); }
+    .project-meta { font-size: 11px; color: var(--muted2); margin-top: 2px; display: flex; align-items: center; gap: 6px; }
+    .project-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--success); display: inline-block; }
+
+    .sidebar-footer { padding: 14px 10px; border-top: 1px solid var(--border); }
+
+    /* ── Buttons ───────────────────────────────────────────────────────── */
+    .btn {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 9px 16px; border-radius: 9px; border: none; cursor: pointer;
+      font-size: 13px; font-weight: 600; font-family: inherit;
+      transition: all 0.2s; white-space: nowrap;
+    }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--grad1);
+      color: #fff;
+      box-shadow: 0 4px 20px var(--glow);
+    }
+    .btn-primary:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 28px var(--glow); }
+    .btn-ghost {
+      background: var(--surface2); color: var(--muted2);
+      border: 1px solid var(--border);
+    }
+    .btn-ghost:hover:not(:disabled) { background: rgba(255,255,255,0.1); color: var(--text); border-color: var(--border-bright); }
+    .btn-danger { background: rgba(248,113,113,0.1); color: var(--error); border: 1px solid rgba(248,113,113,0.25); }
+    .btn-danger:hover:not(:disabled) { background: rgba(248,113,113,0.2); }
+    .btn-sm { padding: 6px 12px; font-size: 12px; border-radius: 7px; }
+    .btn-full { width: 100%; justify-content: center; }
+
+    /* ── Main ─────────────────────────────────────────────────────────── */
+    .main { flex: 1; overflow: hidden; display: flex; flex-direction: column; }
+
+    .project-header {
+      padding: 18px 28px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(8,11,20,0.6);
+      backdrop-filter: blur(20px);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .project-header-title { font-size: 18px; font-weight: 800; letter-spacing: -0.3px; }
+    .project-header-desc { font-size: 12px; color: var(--muted2); margin-top: 2px; }
+    .header-actions { display: flex; gap: 8px; align-items: center; }
+
+    /* ── Tabs ─────────────────────────────────────────────────────────── */
+    .tabs {
+      display: flex; gap: 4px;
+      padding: 14px 28px 0;
+      border-bottom: 1px solid var(--border);
+      background: rgba(8,11,20,0.4);
+    }
+    .tab {
+      padding: 9px 18px; cursor: pointer; font-size: 13px; font-weight: 600;
+      color: var(--muted); border-radius: 8px 8px 0 0;
+      border: 1px solid transparent; border-bottom: none;
+      transition: all 0.2s; margin-bottom: -1px; position: relative;
+    }
+    .tab:hover { color: var(--text); }
+    .tab.active {
+      color: var(--text);
+      background: rgba(124,107,255,0.12);
+      border-color: rgba(124,107,255,0.3);
+      border-bottom: 1px solid var(--bg);
+    }
+
+    /* ── Content ──────────────────────────────────────────────────────── */
+    .content { flex: 1; overflow-y: auto; padding: 28px; }
+
+    /* ── Source grid ──────────────────────────────────────────────────── */
+    .source-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+
+    .source-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      transition: all 0.25s;
+      position: relative;
+      overflow: hidden;
+    }
+    .source-card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(124,107,255,0.05) 0%, transparent 60%);
+      opacity: 0;
+      transition: opacity 0.25s;
+    }
+    .source-card:hover { border-color: var(--border-bright); transform: translateY(-2px); box-shadow: 0 8px 30px rgba(0,0,0,0.3); }
+    .source-card:hover::before { opacity: 1; }
+    .source-card.connected { border-color: rgba(52,211,153,0.3); }
+    .source-card.connected::after {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--success), rgba(52,211,153,0.3));
+      border-radius: 14px 14px 0 0;
+    }
+
+    .source-header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 14px; }
+    .source-icon-wrap {
+      width: 44px; height: 44px;
+      border-radius: 12px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+    }
+    .source-name { font-weight: 700; font-size: 14px; margin-top: 10px; }
+    .source-status-badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 9px; border-radius: 99px; font-size: 11px; font-weight: 600;
+    }
+    .badge-ok { background: rgba(52,211,153,0.12); color: var(--success); border: 1px solid rgba(52,211,153,0.25); }
+    .badge-error { background: rgba(248,113,113,0.12); color: var(--error); border: 1px solid rgba(248,113,113,0.25); }
+    .badge-never { background: var(--surface2); color: var(--muted); border: 1px solid var(--border); }
+    .badge-syncing { background: rgba(251,191,36,0.12); color: var(--warning); border: 1px solid rgba(251,191,36,0.25); }
+    .status-dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+    .dot-ok { background: var(--success); box-shadow: 0 0 6px var(--success); }
+    .dot-error { background: var(--error); }
+    .dot-never { background: var(--muted); }
+    .source-sync-time { font-size: 11px; color: var(--muted); margin-top: 6px; }
+    .source-actions { display: flex; gap: 6px; margin-top: 14px; }
+
+    /* ── Chat ─────────────────────────────────────────────────────────── */
+    .chat-wrap { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
+    .chat-messages { flex: 1; overflow-y: auto; padding: 24px 28px; display: flex; flex-direction: column; gap: 16px; }
+
+    .msg { display: flex; gap: 10px; max-width: 78%; }
+    .msg.user { align-self: flex-end; flex-direction: row-reverse; }
+    .msg.assistant { align-self: flex-start; }
+
+    .msg-avatar {
+      width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center; font-size: 14px;
+      margin-top: 4px;
+    }
+    .msg.user .msg-avatar { background: var(--grad1); }
+    .msg.assistant .msg-avatar { background: var(--surface2); border: 1px solid var(--border); }
+
+    .msg-bubble {
+      padding: 12px 16px; border-radius: 14px;
+      line-height: 1.6; font-size: 13.5px;
+    }
+    .msg.user .msg-bubble {
+      background: linear-gradient(135deg, #7c6bff, #a78bfa);
+      color: #fff;
+      border-bottom-right-radius: 4px;
+      box-shadow: 0 4px 20px rgba(124,107,255,0.3);
+    }
+    .msg.assistant .msg-bubble {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-bottom-left-radius: 4px;
+      color: var(--text);
+    }
+    .msg.assistant .msg-bubble p { margin-bottom: 8px; }
+    .msg.assistant .msg-bubble p:last-child { margin-bottom: 0; }
+    .msg.assistant .msg-bubble code { background: rgba(0,0,0,0.3); padding: 2px 6px; border-radius: 4px; font-size: 12px; color: var(--accent2); }
+    .msg.assistant .msg-bubble pre { background: rgba(0,0,0,0.4); padding: 12px; border-radius: 8px; overflow-x: auto; margin: 10px 0; border: 1px solid var(--border); }
+    .msg.assistant .msg-bubble pre code { background: none; padding: 0; color: var(--text); }
+    .msg.assistant .msg-bubble ul, .msg.assistant .msg-bubble ol { padding-left: 20px; margin: 6px 0; }
+    .msg.assistant .msg-bubble li { margin-bottom: 4px; }
+
+    .typing-indicator { display: flex; gap: 4px; align-items: center; padding: 4px 0; }
+    .typing-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted2); animation: typingBounce 1.2s ease-in-out infinite; }
+    .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+    .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes typingBounce { 0%, 60%, 100% { transform: translateY(0); opacity: 0.4; } 30% { transform: translateY(-6px); opacity: 1; } }
+
+    .chat-input-area {
+      padding: 16px 24px;
+      border-top: 1px solid var(--border);
+      background: rgba(8,11,20,0.8);
+      backdrop-filter: blur(20px);
+    }
+    .chat-input-row { display: flex; gap: 10px; align-items: flex-end; }
+    .chat-input-wrap {
+      flex: 1;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 16px;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .chat-input-wrap:focus-within { border-color: rgba(124,107,255,0.5); box-shadow: 0 0 0 3px rgba(124,107,255,0.1); }
+    .chat-input {
+      width: 100%; background: transparent; border: none; color: var(--text);
+      font-size: 13.5px; font-family: inherit; outline: none; resize: none;
+      line-height: 1.5; max-height: 120px;
+    }
+    .chat-input::placeholder { color: var(--muted); }
+    .chat-hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
+    .send-btn {
+      width: 44px; height: 44px; border-radius: 12px; border: none; cursor: pointer;
+      background: var(--grad1); color: #fff; display: flex; align-items: center; justify-content: center;
+      font-size: 18px; transition: all 0.2s;
+      box-shadow: 0 4px 15px var(--glow); flex-shrink: 0;
+    }
+    .send-btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 6px 22px var(--glow); }
+    .send-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* ── Stats ────────────────────────────────────────────────────────── */
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 14px; margin-bottom: 24px; }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.2s, border-color 0.2s;
+    }
+    .stat-card:hover { transform: translateY(-2px); border-color: var(--border-bright); }
+    .stat-card::before {
+      content: '';
+      position: absolute;
+      bottom: -20px; right: -20px;
+      width: 80px; height: 80px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(124,107,255,0.15), transparent 70%);
+    }
+    .stat-num { font-size: 30px; font-weight: 800; letter-spacing: -1px; background: var(--grad1); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .stat-label { font-size: 12px; color: var(--muted2); margin-top: 4px; font-weight: 500; }
+
+    /* ── Empty ────────────────────────────────────────────────────────── */
+    .empty { text-align: center; padding: 70px 20px; color: var(--muted); }
+    .empty-graphic { margin-bottom: 20px; }
+    .empty-graphic svg { opacity: 0.15; }
+    .empty h2 { font-size: 18px; font-weight: 700; color: var(--text); margin-bottom: 8px; }
+    .empty p { font-size: 13px; color: var(--muted2); max-width: 340px; margin: 0 auto; line-height: 1.6; }
+
+    /* ── Welcome screen ───────────────────────────────────────────────── */
+    .welcome {
+      flex: 1; display: flex; align-items: center; justify-content: center;
+      flex-direction: column; gap: 8px; text-align: center; padding: 40px;
+    }
+    .welcome-orb {
+      width: 100px; height: 100px; border-radius: 50%;
+      background: var(--grad1);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 44px;
+      box-shadow: 0 0 60px var(--glow), 0 0 120px rgba(124,107,255,0.15);
+      margin-bottom: 12px;
+      animation: pulse 3s ease-in-out infinite;
+    }
+    @keyframes pulse { 0%, 100% { box-shadow: 0 0 60px var(--glow), 0 0 120px rgba(124,107,255,0.15); } 50% { box-shadow: 0 0 80px rgba(124,107,255,0.5), 0 0 150px rgba(124,107,255,0.2); } }
+    .welcome h1 { font-size: 28px; font-weight: 800; letter-spacing: -0.5px; }
+    .welcome p { font-size: 15px; color: var(--muted2); max-width: 380px; line-height: 1.6; }
+
+    /* ── Modal ────────────────────────────────────────────────────────── */
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.7);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 1000; backdrop-filter: blur(8px);
+      animation: fadeIn 0.15s ease;
+    }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    .modal {
+      background: #0e1120;
+      border: 1px solid var(--border-bright);
+      border-radius: 18px;
+      width: 500px; max-width: 95vw;
+      max-height: 90vh; overflow-y: auto;
+      padding: 28px;
+      box-shadow: 0 24px 80px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,255,255,0.04);
+      animation: slideUp 0.2s ease;
+    }
+    @keyframes slideUp { from { transform: translateY(12px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    .modal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; }
+    .modal-title { font-size: 17px; font-weight: 800; letter-spacing: -0.3px; }
+    .modal-close { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; cursor: pointer; color: var(--muted2); font-size: 15px; transition: all 0.15s; }
+    .modal-close:hover { background: var(--surface2); color: var(--text); }
+    .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 24px; }
+
+    /* ── Form ─────────────────────────────────────────────────────────── */
+    .form-group { margin-bottom: 16px; }
+    .form-label { display: block; font-size: 11px; font-weight: 700; color: var(--muted2); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.6px; }
+    .form-input {
+      width: 100%; padding: 10px 14px;
+      background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+      border-radius: 9px; color: var(--text); font-size: 13px; font-family: inherit;
+      outline: none; transition: all 0.2s;
+    }
+    .form-input:focus { border-color: rgba(124,107,255,0.5); box-shadow: 0 0 0 3px rgba(124,107,255,0.1); background: rgba(255,255,255,0.06); }
+    .form-input::placeholder { color: var(--muted); }
+    select.form-input { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; padding-right: 36px; }
+    select.form-input option { background: #0e1120; color: var(--text); }
+    .form-section { font-size: 11px; font-weight: 700; color: var(--muted); letter-spacing: 0.8px; text-transform: uppercase; margin: 20px 0 12px; display: flex; align-items: center; gap: 8px; }
+    .form-section::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+    /* Source type picker */
+    .source-picker { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-height: 240px; overflow-y: auto; }
+    .source-pick-item {
+      padding: 12px 8px; border-radius: 10px;
+      border: 1px solid var(--border); cursor: pointer; text-align: center;
+      transition: all 0.2s; background: var(--surface);
+    }
+    .source-pick-item:hover { border-color: var(--border-bright); background: var(--surface2); }
+    .source-pick-item.selected {
+      border-color: rgba(124,107,255,0.6);
+      background: rgba(124,107,255,0.12);
+      box-shadow: 0 0 0 1px rgba(124,107,255,0.3);
+    }
+    .source-pick-icon { font-size: 22px; margin-bottom: 5px; }
+    .source-pick-label { font-size: 11px; font-weight: 600; color: var(--muted2); }
+    .source-pick-item.selected .source-pick-label { color: var(--text); }
+
+    /* Alerts */
+    .alert { padding: 11px 14px; border-radius: 9px; font-size: 13px; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+    .alert-error { background: rgba(248,113,113,0.1); border: 1px solid rgba(248,113,113,0.3); color: var(--error); }
+    .alert-success { background: rgba(52,211,153,0.1); border: 1px solid rgba(52,211,153,0.3); color: var(--success); }
+
+    /* Spinner */
+    .spinner { width: 13px; height: 13px; border: 2px solid rgba(255,255,255,0.25); border-top-color: currentColor; border-radius: 50%; animation: spin 0.55s linear infinite; display: inline-block; flex-shrink: 0; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Divider */
+    .divider { height: 1px; background: var(--border); margin: 20px 0; }
+
+    /* Sync all btn */
+    .sync-progress { height: 2px; background: var(--border); border-radius: 99px; overflow: hidden; margin-top: 8px; }
+    .sync-progress-bar { height: 100%; background: var(--grad1); border-radius: 99px; animation: syncPulse 1.2s ease-in-out infinite; }
+    @keyframes syncPulse { 0% { width: 0%; } 50% { width: 70%; } 100% { width: 100%; } }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 99px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.18); }
+
+    /* Glow card header */
+    .section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+    .section-title { font-size: 15px; font-weight: 700; }
+    .section-subtitle { font-size: 12px; color: var(--muted2); margin-top: 2px; }
+  </style>
+</head>
+<body>
+<div class="app" x-data="app()" x-init="init()">
+
+  <!-- ── Sidebar ──────────────────────────────────────────────────────── -->
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <div class="brand-logo">
+        <div class="brand-icon">🧠</div>
+        <div>
+          <div class="brand-name">Project Brain</div>
+        </div>
+      </div>
+      <div class="brand-tagline">Multi-source knowledge hub</div>
+    </div>
+
+    <div class="project-list">
+      <div class="project-list-label">Projects</div>
+      <template x-if="projects.length === 0">
+        <div style="padding: 20px 10px; color: var(--muted); font-size: 12px; text-align:center; line-height:1.6;">
+          No projects yet.<br>Create your first one.
+        </div>
+      </template>
+      <template x-for="p in projects" :key="p.id">
+        <div class="project-item" :class="{active: activeProject?.id === p.id}" @click="selectProject(p.id)">
+          <div class="project-name" x-text="p.name"></div>
+          <div class="project-meta">
+            <span class="project-dot" x-show="p.source_count > 0"></span>
+            <span x-text="p.source_count + ' source' + (p.source_count !== 1 ? 's' : '')"></span>
+          </div>
+        </div>
+      </template>
+    </div>
+
+    <div class="sidebar-footer">
+      <button class="btn btn-primary btn-full" @click="showNewProject = true">
+        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+        New Project
+      </button>
+    </div>
+  </aside>
+
+  <!-- ── Main ─────────────────────────────────────────────────────────── -->
+  <div class="main">
+
+    <!-- Welcome screen -->
+    <template x-if="!activeProject">
+      <div class="welcome">
+        <div class="welcome-orb">🧠</div>
+        <h1>Welcome to Project Brain</h1>
+        <p style="margin-top:8px;">Connect your team's tools — Jira, Slack, Google Docs, Sheets — and ask anything in natural language.</p>
+        <button class="btn btn-primary" style="margin-top:24px;" @click="showNewProject = true">
+          <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+          Create your first project
+        </button>
+      </div>
+    </template>
+
+    <!-- Project view -->
+    <template x-if="activeProject">
+      <div style="display:flex;flex-direction:column;height:100%;overflow:hidden;">
+
+        <!-- Header -->
+        <div class="project-header">
+          <div>
+            <div class="project-header-title" x-text="activeProject.name"></div>
+            <div class="project-header-desc" x-text="activeProject.description || 'No description'"></div>
+          </div>
+          <div class="header-actions">
+            <button class="btn btn-ghost btn-sm" @click="syncAll()" :disabled="syncingAll">
+              <span x-show="syncingAll" class="spinner"></span>
+              <svg x-show="!syncingAll" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+              Sync All
+            </button>
+            <button class="btn btn-danger btn-sm" @click="confirmDeleteProject()">Delete</button>
+          </div>
+        </div>
+        <template x-if="syncingAll">
+          <div class="sync-progress"><div class="sync-progress-bar"></div></div>
+        </template>
+
+        <!-- Tabs -->
+        <div class="tabs">
+          <div class="tab" :class="{active: activeTab==='sources'}" @click="activeTab='sources'">
+            <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="display:inline;vertical-align:-2px;margin-right:5px;"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.22 4.22l2.12 2.12M17.66 17.66l2.12 2.12M2 12h3M19 12h3M4.22 19.78l2.12-2.12M17.66 6.34l2.12-2.12"/></svg>
+            Sources
+          </div>
+          <div class="tab" :class="{active: activeTab==='chat'}" @click="activeTab='chat'">
+            <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="display:inline;vertical-align:-2px;margin-right:5px;"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+            Chat
+          </div>
+          <div class="tab" :class="{active: activeTab==='stats'}" @click="activeTab='stats'; loadStats()">
+            <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="display:inline;vertical-align:-2px;margin-right:5px;"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+            Stats
+          </div>
+          <div class="tab" :class="{active: activeTab==='data'}" @click="activeTab='data'; loadTelegramMessages(); loadJiraIssues()">
+            <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="display:inline;vertical-align:-2px;margin-right:5px;"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4.03 3-9 3S3 13.66 3 12"/><path d="M3 5v14c0 1.66 4.03 3 9 3s9-1.34 9-3V5"/></svg>
+            Sync Data
+          </div>
+        </div>
+
+        <!-- ── Sources tab ─────────────────────────────────────────── -->
+        <template x-if="activeTab === 'sources'">
+          <div class="content">
+            <div class="section-header">
+              <div>
+                <div class="section-title">Connected Sources</div>
+                <div class="section-subtitle">Import and sync your team's data</div>
+              </div>
+              <button class="btn btn-primary btn-sm" @click="openAddSource()">
+                <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+                Add Source
+              </button>
+            </div>
+
+            <template x-if="!activeProject.sources || activeProject.sources.length === 0">
+              <div class="empty">
+                <div class="empty-graphic">
+                  <svg width="80" height="80" fill="none" stroke="currentColor" viewBox="0 0 80 80"><circle cx="40" cy="40" r="35" stroke-width="1.5" stroke-dasharray="6 4"/><path d="M24 40h32M40 24v32" stroke-width="2" stroke-linecap="round"/></svg>
+                </div>
+                <h2>No sources connected</h2>
+                <p>Add Jira, Slack, Google Docs, or Sheets to start building your knowledge base.</p>
+                <button class="btn btn-primary" style="margin-top:20px;" @click="openAddSource()">
+                  <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+                  Add Your First Source
+                </button>
+              </div>
+            </template>
+
+            <div class="source-grid">
+              <template x-for="src in (activeProject.sources || [])" :key="src.source_type">
+                <div class="source-card" :class="{connected: src.last_status === 'ok'}">
+                  <div class="source-header">
+                    <div class="source-icon-wrap" x-text="sourceIcon(src.source_type)"></div>
+                    <div>
+                      <span class="source-status-badge"
+                        :class="{
+                          'badge-ok': src.last_status === 'ok',
+                          'badge-error': src.last_status === 'error',
+                          'badge-syncing': syncingSource === src.source_type,
+                          'badge-never': !src.last_status || src.last_status === 'never'
+                        }">
+                        <span class="status-dot"
+                          :class="{
+                            'dot-ok': src.last_status === 'ok',
+                            'dot-error': src.last_status === 'error',
+                            'dot-never': !src.last_status || src.last_status === 'never'
+                          }"></span>
+                        <span x-show="syncingSource === src.source_type">Syncing…</span>
+                        <span x-show="syncingSource !== src.source_type" x-text="src.last_status || 'never'"></span>
+                      </span>
+                    </div>
+                  </div>
+
+                  <div class="source-name" x-text="sourceLabel(src.source_type)"></div>
+                  <div class="source-sync-time" x-show="src.last_sync_at">
+                    Last synced <span x-text="timeAgo(src.last_sync_at)"></span>
+                  </div>
+                  <div class="source-sync-time" style="color:var(--error);" x-show="src.last_status === 'error'" x-text="src.last_error"></div>
+
+                  <div class="source-actions">
+                    <button class="btn btn-ghost btn-sm" @click="syncSource(src.source_type)" :disabled="syncingSource === src.source_type">
+                      <span x-show="syncingSource === src.source_type" class="spinner"></span>
+                      <svg x-show="syncingSource !== src.source_type" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                      Sync
+                    </button>
+                    <button class="btn btn-ghost btn-sm" @click="editSource(src)">Edit</button>
+                    <button class="btn btn-danger btn-sm" @click="deleteSource(src.source_type)">Remove</button>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </div>
+        </template>
+
+        <!-- ── Chat tab ────────────────────────────────────────────── -->
+        <template x-if="activeTab === 'chat'">
+          <div class="chat-wrap">
+            <div class="chat-messages" id="chatMessages">
+              <template x-if="chatHistory.length === 0">
+                <div class="empty" style="padding:50px 20px;">
+                  <div style="font-size:48px;margin-bottom:16px;filter:drop-shadow(0 0 20px rgba(124,107,255,0.4));">💬</div>
+                  <h2>Ask your project anything</h2>
+                  <p>The AI searches across all connected sources — Jira issues, Slack messages, Docs — to give you precise answers.</p>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:20px;">
+                    <button class="btn btn-ghost btn-sm" @click="chatInput = 'What are the current blockers?'; sendChat()">What are the current blockers?</button>
+                    <button class="btn btn-ghost btn-sm" @click="chatInput = 'Summarize last week\'s activity'; sendChat()">Summarize last week's activity</button>
+                    <button class="btn btn-ghost btn-sm" @click="chatInput = 'What is the team working on?'; sendChat()">What is the team working on?</button>
+                  </div>
+                </div>
+              </template>
+
+              <template x-for="(msg, i) in chatHistory" :key="i">
+                <div class="msg" :class="msg.role">
+                  <div class="msg-avatar">
+                    <span x-text="msg.role === 'user' ? '👤' : '🧠'"></span>
+                  </div>
+                  <div class="msg-bubble" x-html="msg.role === 'assistant' ? renderMarkdown(msg.content) : escapeHtml(msg.content)"></div>
+                </div>
+              </template>
+
+              <template x-if="chatLoading">
+                <div class="msg assistant">
+                  <div class="msg-avatar">🧠</div>
+                  <div class="msg-bubble">
+                    <div class="typing-indicator">
+                      <div class="typing-dot"></div>
+                      <div class="typing-dot"></div>
+                      <div class="typing-dot"></div>
+                    </div>
+                  </div>
+                </div>
+              </template>
+            </div>
+
+            <div class="chat-input-area">
+              <div class="chat-input-row">
+                <div class="chat-input-wrap">
+                  <textarea
+                    class="chat-input"
+                    placeholder="Ask anything about your project…"
+                    x-model="chatInput"
+                    @keydown.enter.prevent="if (!$event.shiftKey) sendChat()"
+                    rows="1"
+                    :disabled="chatLoading"
+                    @input="autoResize($event)"
+                  ></textarea>
+                  <div class="chat-hint">↵ Send &nbsp;·&nbsp; Shift+↵ New line</div>
+                </div>
+                <button class="send-btn" @click="sendChat()" :disabled="chatLoading || !chatInput.trim()">
+                  <span x-show="chatLoading" class="spinner" style="border-color:rgba(255,255,255,0.2);border-top-color:#fff;width:16px;height:16px;border-width:2.5px;"></span>
+                  <svg x-show="!chatLoading" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <!-- ── Stats tab ───────────────────────────────────────────── -->
+        <template x-if="activeTab === 'stats'">
+          <div class="content">
+            <div class="section-header">
+              <div>
+                <div class="section-title">Knowledge Base Stats</div>
+                <div class="section-subtitle">Documents indexed across all sources</div>
+              </div>
+              <button class="btn btn-ghost btn-sm" @click="loadStats()">
+                <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                Refresh
+              </button>
+            </div>
+
+            <div class="stats-grid">
+              <template x-for="[col, count] in Object.entries(activeProject.stats || {})" :key="col">
+                <div class="stat-card">
+                  <div class="stat-num" x-text="count.toLocaleString()"></div>
+                  <div class="stat-label" x-text="formatCollectionName(col)"></div>
+                </div>
+              </template>
+            </div>
+
+            <div class="section-title" style="margin-bottom:16px;">Sources Overview</div>
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <template x-for="src in (activeProject.sources || [])" :key="src.source_type">
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px;background:var(--surface);border:1px solid var(--border);border-radius:12px;">
+                  <div style="display:flex;align-items:center;gap:12px;">
+                    <span style="font-size:20px;" x-text="sourceIcon(src.source_type)"></span>
+                    <div>
+                      <div style="font-weight:600;font-size:13px;" x-text="sourceLabel(src.source_type)"></div>
+                      <div style="font-size:11px;color:var(--muted2);" x-text="src.last_sync_at ? 'Synced ' + timeAgo(src.last_sync_at) : 'Never synced'"></div>
+                    </div>
+                  </div>
+                  <span class="source-status-badge"
+                    :class="{'badge-ok': src.last_status==='ok','badge-error':src.last_status==='error','badge-never':!src.last_status||src.last_status==='never'}">
+                    <span class="status-dot" :class="{'dot-ok':src.last_status==='ok','dot-error':src.last_status==='error','dot-never':!src.last_status||src.last_status==='never'}"></span>
+                    <span x-text="src.last_status || 'never'"></span>
+                  </span>
+                </div>
+              </template>
+            </div>
+          </div>
+        </template>
+
+        <!-- ── Sync Data tab ────────────────────────────────────────── -->
+        <template x-if="activeTab === 'data'">
+          <div class="content">
+            <div class="section-header">
+              <div>
+                <div class="section-title">Sync Results</div>
+                <div class="section-subtitle">Data ingested from connected sources</div>
+              </div>
+              <button class="btn btn-primary btn-sm" @click="syncAll()" :disabled="syncingAll">
+                <span x-show="syncingAll" class="spinner"></span>
+                <svg x-show="!syncingAll" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                Re-sync All
+              </button>
+            </div>
+
+            <template x-if="!syncResults || Object.keys(syncResults).length === 0">
+              <div class="empty" style="padding:40px 20px;">
+                <div style="font-size:48px;margin-bottom:16px;">📭</div>
+                <h2>No sync results yet</h2>
+                <p>Click "Sync All" to ingest data from your connected sources.</p>
+              </div>
+            </template>
+
+            <div style="display:flex;flex-direction:column;gap:14px;" x-show="syncResults && Object.keys(syncResults).length > 0" style="margin-bottom:0">
+              <template x-for="[source, result] in Object.entries(syncResults || {})" :key="source">
+                <div style="padding:18px 20px;background:var(--surface);border:1px solid var(--border);border-radius:14px;"
+                     :style="result.status === 'ok' ? 'border-color: rgba(52,211,153,0.25)' : 'border-color: rgba(248,113,113,0.25)'">
+                  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+                    <div style="display:flex;align-items:center;gap:10px;">
+                      <span style="font-size:22px;" x-text="sourceIcon(source)"></span>
+                      <span style="font-weight:600;font-size:14px;" x-text="sourceLabel(source)"></span>
+                    </div>
+                    <span class="source-status-badge"
+                      :class="result.status === 'ok' ? 'badge-ok' : 'badge-error'">
+                      <span class="status-dot" :class="result.status === 'ok' ? 'dot-ok' : 'dot-error'"></span>
+                      <span x-text="result.status"></span>
+                    </span>
+                  </div>
+
+                  <!-- Error message -->
+                  <template x-if="result.status === 'error'">
+                    <div style="font-size:12px;color:var(--error);background:rgba(248,113,113,0.08);padding:8px 12px;border-radius:8px;" x-text="result.error"></div>
+                  </template>
+
+                  <!-- Success result breakdown -->
+                  <template x-if="result.status === 'ok' && result.result">
+                    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:2px;">
+                      <template x-for="[key, val] in Object.entries(result.result)" :key="key">
+                        <div style="display:flex;align-items:center;gap:5px;padding:5px 12px;background:var(--surface2);border-radius:20px;font-size:12px;">
+                          <span style="color:var(--muted2);text-transform:capitalize;" x-text="key.replace(/_/g,' ')"></span>
+                          <span style="font-weight:700;color:var(--accent2);" x-text="val"></span>
+                        </div>
+                      </template>
+                    </div>
+                  </template>
+                </div>
+              </template>
+            </div>
+
+            <!-- ── Jira issues ────────────────────────────────────────── -->
+            <template x-if="true">
+              <div style="margin-top:28px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+                  <div class="section-title" style="font-size:14px;">
+                    🔵 Jira Issues
+                    <span style="font-size:12px;font-weight:400;color:var(--muted2);margin-left:8px;" x-text="jiraTotal + ' total in knowledge base'"></span>
+                  </div>
+                  <button class="btn btn-ghost btn-sm" @click="loadJiraIssues()" :disabled="jiraLoading">
+                    <span x-show="jiraLoading" class="spinner"></span>
+                    <svg x-show="!jiraLoading" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                    Refresh
+                  </button>
+                </div>
+
+                <template x-if="jiraLoading && jiraIssues.length === 0">
+                  <div style="text-align:center;padding:30px;color:var(--muted);">
+                    <span class="spinner" style="display:inline-block;margin-bottom:8px;"></span>
+                    <div style="font-size:13px;">Loading issues…</div>
+                  </div>
+                </template>
+
+                <template x-if="!jiraLoading && jiraIssues.length === 0">
+                  <div style="text-align:center;padding:30px;color:var(--muted);font-size:13px;">
+                    No issues yet. Click <strong>Sync All</strong> to fetch from Jira.
+                  </div>
+                </template>
+
+                <div style="display:flex;flex-direction:column;gap:8px;">
+                  <template x-for="(issue, i) in jiraIssues" :key="i">
+                    <div style="padding:12px 16px;background:var(--surface);border:1px solid var(--border);border-radius:10px;">
+                      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px;">
+                        <div style="display:flex;align-items:center;gap:8px;">
+                          <span style="font-size:11px;font-weight:700;color:var(--accent3);font-family:monospace;" x-text="issue.issue_key"></span>
+                          <span style="font-size:11px;padding:2px 7px;border-radius:10px;background:var(--surface2);color:var(--muted2);" x-text="issue.status"></span>
+                          <span style="font-size:11px;color:var(--muted);" x-text="issue.issue_type"></span>
+                        </div>
+                        <span style="font-size:11px;color:var(--muted);" x-text="issue.updated ? new Date(issue.updated * 1000).toLocaleDateString() : ''"></span>
+                      </div>
+                      <div style="font-size:13px;font-weight:500;color:var(--text);margin-bottom:4px;" x-text="issue.summary"></div>
+                      <div style="display:flex;gap:10px;font-size:11px;color:var(--muted2);">
+                        <span x-show="issue.assignee" x-text="'👤 ' + issue.assignee"></span>
+                        <span x-show="issue.sprint_name" x-text="'🏃 ' + issue.sprint_name"></span>
+                        <span x-show="issue.priority" x-text="'⚡ ' + issue.priority"></span>
+                      </div>
+                    </div>
+                  </template>
+                </div>
+              </div>
+            </template>
+
+            <!-- ── Telegram messages ──────────────────────────────────── -->
+            <template x-if="true">
+              <div style="margin-top:28px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+                  <div>
+                    <div class="section-title" style="font-size:14px;">
+                      ✈️ Telegram Messages
+                      <span style="font-size:12px;font-weight:400;color:var(--muted2);margin-left:8px;" x-text="telegramTotal + ' total in knowledge base'"></span>
+                    </div>
+                  </div>
+                  <button class="btn btn-ghost btn-sm" @click="loadTelegramMessages()" :disabled="telegramLoading">
+                    <span x-show="telegramLoading" class="spinner"></span>
+                    <svg x-show="!telegramLoading" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                    Refresh
+                  </button>
+                </div>
+
+                <!-- Loading spinner -->
+                <template x-if="telegramLoading && telegramMessages.length === 0">
+                  <div style="text-align:center;padding:30px;color:var(--muted);">
+                    <span class="spinner" style="display:inline-block;margin-bottom:8px;"></span>
+                    <div style="font-size:13px;">Loading messages…</div>
+                  </div>
+                </template>
+
+                <!-- Empty state -->
+                <template x-if="!telegramLoading && telegramMessages.length === 0">
+                  <div style="text-align:center;padding:30px;color:var(--muted);font-size:13px;">
+                    No messages yet. Click <strong>Sync All</strong> to fetch from Telegram.
+                  </div>
+                </template>
+
+                <div style="display:flex;flex-direction:column;gap:8px;">
+                  <template x-for="(msg, i) in telegramMessages" :key="i">
+                    <div style="padding:12px 16px;background:var(--surface);border:1px solid var(--border);border-radius:10px;">
+                      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+                        <span style="font-size:12px;font-weight:600;color:var(--accent2);" x-text="msg.sender_name || 'Unknown'"></span>
+                        <span style="font-size:11px;color:var(--muted);" x-text="msg.timestamp ? new Date(msg.timestamp * 1000).toLocaleString() : ''"></span>
+                      </div>
+                      <div style="font-size:13px;color:var(--text);line-height:1.5;white-space:pre-wrap;word-break:break-word;" x-text="msg.text"></div>
+                      <div style="margin-top:5px;font-size:11px;color:var(--muted);" x-text="msg.chat_name ? '# ' + msg.chat_name : ''"></div>
+                    </div>
+                  </template>
+                </div>
+              </div>
+            </template>
+          </div>
+        </template>
+
+      </div>
+    </template>
+  </div><!-- end .main -->
+
+  <!-- ── New Project Modal ─────────────────────────────────────────────── -->
+  <template x-if="showNewProject">
+    <div class="modal-overlay" @click.self="showNewProject = false; modalError = ''">
+      <div class="modal">
+        <div class="modal-header">
+          <div class="modal-title">Create New Project</div>
+          <button class="modal-close" @click="showNewProject = false; modalError = ''">✕</button>
+        </div>
+        <template x-if="modalError">
+          <div class="alert alert-error"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg><span x-text="modalError"></span></div>
+        </template>
+        <div class="form-group">
+          <label class="form-label">Project Name</label>
+          <input class="form-input" x-model="newProject.name" placeholder="e.g. Mobile App Rewrite" @keydown.enter="createProject()" autofocus />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Description <span style="color:var(--muted);font-weight:400;">(optional)</span></label>
+          <input class="form-input" x-model="newProject.description" placeholder="A short description of this project" />
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-ghost" @click="showNewProject = false; modalError = ''">Cancel</button>
+          <button class="btn btn-primary" @click="createProject()" :disabled="!newProject.name.trim() || modalLoading">
+            <span x-show="modalLoading" class="spinner"></span>
+            Create Project
+          </button>
+        </div>
+      </div>
+    </div>
+  </template>
+
+  <!-- ── Add / Edit Source Modal ──────────────────────────────────────── -->
+  <template x-if="showAddSource">
+    <div class="modal-overlay" @click.self="closeSourceModal()">
+      <div class="modal">
+        <div class="modal-header">
+          <div class="modal-title" x-text="editingSource ? 'Edit ' + sourceLabel(editingSource.source_type) : 'Add Data Source'"></div>
+          <button class="modal-close" @click="closeSourceModal()">✕</button>
+        </div>
+
+        <template x-if="modalError">
+          <div class="alert alert-error"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg><span x-text="modalError"></span></div>
+        </template>
+        <template x-if="modalSuccess">
+          <div class="alert alert-success">✓ <span x-text="modalSuccess"></span></div>
+        </template>
+
+        <!-- Source picker (add only) -->
+        <template x-if="!editingSource">
+          <div class="form-group">
+            <label class="form-label">Choose a source</label>
+            <div class="source-picker">
+              <template x-for="s in supportedSources" :key="s.type">
+                <div class="source-pick-item" :class="{selected: selectedSourceType === s.type}"
+                  @click="selectedSourceType = s.type; sourceForm = {credentials:{}, settings:{}}">
+                  <div class="source-pick-icon" x-text="s.icon"></div>
+                  <div class="source-pick-label" x-text="s.label"></div>
+                </div>
+              </template>
+            </div>
+          </div>
+        </template>
+
+        <!-- Dynamic fields -->
+        <template x-if="currentSourceDef">
+          <div>
+
+            <!-- Setup guide (collapsible) -->
+            <template x-if="currentSourceDef.guide">
+              <div x-data="{ open: !editingSource }" style="margin-bottom:16px;">
+                <button type="button"
+                  @click="open = !open"
+                  style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:rgba(56,189,248,0.07);border:1px solid rgba(56,189,248,0.2);border-radius:9px;cursor:pointer;text-align:left;transition:background 0.15s;">
+                  <span style="display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;color:#38bdf8;">
+                    <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+                    <span x-text="currentSourceDef.guide.title"></span>
+                  </span>
+                  <svg :style="open ? 'transform:rotate(180deg)' : ''" style="transition:transform 0.2s;flex-shrink:0;" width="13" height="13" fill="none" stroke="#38bdf8" stroke-width="2" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+                </button>
+                <div x-show="open" x-transition style="padding:14px;background:rgba(56,189,248,0.04);border:1px solid rgba(56,189,248,0.15);border-top:none;border-radius:0 0 9px 9px;">
+                  <ol style="padding-left:18px;display:flex;flex-direction:column;gap:7px;">
+                    <template x-for="(step, i) in currentSourceDef.guide.steps" :key="i">
+                      <li style="font-size:12px;color:var(--muted2);line-height:1.5;" x-text="step"></li>
+                    </template>
+                  </ol>
+                  <a :href="currentSourceDef.guide.url" target="_blank" rel="noopener"
+                    style="display:inline-flex;align-items:center;gap:5px;margin-top:12px;font-size:11px;font-weight:600;color:#38bdf8;text-decoration:none;opacity:0.85;transition:opacity 0.15s;"
+                    onmouseover="this.style.opacity=1" onmouseout="this.style.opacity=0.85">
+                    <svg width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6M15 3h6v6M10 14L21 3"/></svg>
+                    Open in browser →
+                  </a>
+                </div>
+              </div>
+            </template>
+
+            <!-- Credentials section -->
+            <template x-if="currentSourceDef.credential_fields.length > 0">
+              <div>
+                <div class="form-section">
+                  Credentials
+                  <template x-if="editingSource && hasSavedCredentials()">
+                    <span style="font-size:10px;font-weight:700;color:var(--success);background:rgba(52,211,153,0.12);border:1px solid rgba(52,211,153,0.25);padding:2px 8px;border-radius:99px;letter-spacing:0.3px;text-transform:none;">
+                      ✓ Token saved
+                    </span>
+                  </template>
+                </div>
+                <template x-for="field in currentSourceDef.credential_fields" :key="field.key">
+                  <div class="form-group">
+                    <label class="form-label" x-text="field.label"></label>
+                    <div style="position:relative;">
+                      <input class="form-input"
+                        :type="field.type || 'text'"
+                        :placeholder="editingSource && sourceForm.credentials[field.key] ? '••••••••  (saved — leave blank to keep)' : (field.placeholder || '')"
+                        x-model="sourceForm.credentials[field.key]" />
+                    </div>
+                  </div>
+                </template>
+              </div>
+            </template>
+
+            <!-- Settings section -->
+            <template x-if="currentSourceDef.setting_fields.length > 0">
+              <div>
+                <div class="form-section">Settings</div>
+                <template x-for="field in currentSourceDef.setting_fields" :key="field.key">
+                  <div class="form-group">
+                    <label class="form-label" x-text="field.label"></label>
+
+                    <template x-if="field.type === 'textarea'">
+                      <textarea class="form-input" :placeholder="field.placeholder || ''"
+                        x-model="sourceForm.settings[field.key]" rows="4"
+                        style="resize:vertical;font-family:monospace;font-size:12px;line-height:1.6;"></textarea>
+                    </template>
+
+                    <template x-if="field.type === 'select'">
+                      <select class="form-input" x-model="sourceForm.settings[field.key]" style="cursor:pointer;">
+                        <template x-for="opt in field.options" :key="opt.value">
+                          <option :value="opt.value" x-text="opt.label"></option>
+                        </template>
+                      </select>
+                    </template>
+
+                    <template x-if="!field.type || (field.type !== 'textarea' && field.type !== 'select')">
+                      <input class="form-input" :placeholder="field.placeholder || ''" x-model="sourceForm.settings[field.key]" />
+                    </template>
+
+                    <template x-if="field.hint">
+                      <div style="font-size:11px;color:var(--muted);margin-top:4px;" x-text="field.hint"></div>
+                    </template>
+                  </div>
+                </template>
+              </div>
+            </template>
+          </div>
+        </template>
+
+        <div class="modal-actions">
+          <button class="btn btn-ghost" @click="closeSourceModal()">Cancel</button>
+          <button class="btn btn-primary" @click="saveSource()" :disabled="modalLoading || !selectedSourceType">
+            <span x-show="modalLoading" class="spinner"></span>
+            Save &amp; Connect
+          </button>
+        </div>
+      </div>
+    </div>
+  </template>
+
+</div>
+
+<script>
+function app() {
+  return {
+    projects: [],
+    activeProject: null,
+    activeTab: 'sources',
+    supportedSources: [],
+
+    showNewProject: false,
+    showAddSource: false,
+    editingSource: null,
+    newProject: { name: '', description: '' },
+    selectedSourceType: '',
+    sourceForm: { credentials: {}, settings: {} },
+    modalError: '',
+    modalSuccess: '',
+    modalLoading: false,
+
+    chatHistory: [],
+    chatInput: '',
+    chatLoading: false,
+
+    syncingAll: false,
+    syncingSource: null,
+    syncResults: null,
+    telegramMessages: [],
+    telegramTotal: 0,
+    telegramLoading: false,
+    jiraIssues: [],
+    jiraTotal: 0,
+    jiraLoading: false,
+
+    async init() {
+      await this.loadProjects();
+      const res = await fetch('/api/sources/supported');
+      this.supportedSources = await res.json();
+    },
+
+    get currentSourceDef() {
+      const type = this.editingSource ? this.editingSource.source_type : this.selectedSourceType;
+      return this.supportedSources.find(s => s.type === type) || null;
+    },
+
+    async loadProjects() {
+      const res = await fetch('/api/projects');
+      this.projects = await res.json();
+    },
+
+    async selectProject(id) {
+      const res = await fetch(`/api/projects/${id}`);
+      this.activeProject = await res.json();
+      this.activeTab = 'sources';
+      this.chatHistory = [];
+      this.syncResults = null;
+      this.telegramMessages = [];
+      this.telegramTotal = 0;
+      this.jiraIssues = [];
+      this.jiraTotal = 0;
+      // Pre-load data in background
+      this.loadTelegramMessages();
+      this.loadJiraIssues();
+    },
+
+    async loadStats() {
+      if (!this.activeProject) return;
+      const res = await fetch(`/api/projects/${this.activeProject.id}`);
+      const data = await res.json();
+      this.activeProject = data;
+    },
+
+    async createProject() {
+      if (!this.newProject.name.trim()) return;
+      this.modalLoading = true;
+      this.modalError = '';
+      try {
+        const res = await fetch('/api/projects', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(this.newProject),
+        });
+        if (!res.ok) throw new Error((await res.json()).detail || await res.text());
+        const proj = await res.json();
+        await this.loadProjects();
+        this.showNewProject = false;
+        this.newProject = { name: '', description: '' };
+        await this.selectProject(proj.id);
+      } catch (e) {
+        this.modalError = e.message;
+      } finally {
+        this.modalLoading = false;
+      }
+    },
+
+    async confirmDeleteProject() {
+      if (!confirm(`Delete "${this.activeProject.name}"? This cannot be undone.`)) return;
+      await fetch(`/api/projects/${this.activeProject.id}`, {method: 'DELETE'});
+      this.activeProject = null;
+      await this.loadProjects();
+    },
+
+    openAddSource() {
+      this.editingSource = null;
+      this.selectedSourceType = '';
+      this.sourceForm = { credentials: {}, settings: {} };
+      this.modalError = '';
+      this.modalSuccess = '';
+      this.showAddSource = true;
+    },
+
+    hasSavedCredentials() {
+      if (!this.editingSource) return false;
+      return Object.values(this.editingSource.credentials || {}).some(v => v && String(v).trim());
+    },
+
+    editSource(src) {
+      this.editingSource = src;
+      this.selectedSourceType = src.source_type;
+      this.sourceForm = { credentials: {...src.credentials}, settings: {...src.settings} };
+      this.modalError = '';
+      this.modalSuccess = '';
+      this.showAddSource = true;
+    },
+
+    closeSourceModal() {
+      this.showAddSource = false;
+      this.editingSource = null;
+      this.selectedSourceType = '';
+      this.sourceForm = { credentials: {}, settings: {} };
+      this.modalError = '';
+      this.modalSuccess = '';
+    },
+
+    async saveSource() {
+      if (!this.selectedSourceType) return;
+      this.modalLoading = true;
+      this.modalError = '';
+      this.modalSuccess = '';
+      try {
+        const res = await fetch(`/api/projects/${this.activeProject.id}/sources/${this.selectedSourceType}`, {
+          method: 'PUT',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            source_type: this.selectedSourceType,
+            credentials: this.sourceForm.credentials,
+            settings: this.sourceForm.settings,
+          }),
+        });
+        if (!res.ok) {
+          const err = await res.json();
+          throw new Error(err.detail || 'Failed to save source');
+        }
+        this.modalSuccess = 'Source saved successfully!';
+        await this.selectProject(this.activeProject.id);
+        setTimeout(() => this.closeSourceModal(), 900);
+      } catch (e) {
+        this.modalError = e.message;
+      } finally {
+        this.modalLoading = false;
+      }
+    },
+
+    async deleteSource(sourceType) {
+      if (!confirm(`Remove ${sourceType} from this project?`)) return;
+      await fetch(`/api/projects/${this.activeProject.id}/sources/${sourceType}`, {method: 'DELETE'});
+      await this.selectProject(this.activeProject.id);
+    },
+
+    async syncSource(sourceType) {
+      this.syncingSource = sourceType;
+      try {
+        const res = await fetch(`/api/projects/${this.activeProject.id}/sources/${sourceType}/sync`, {method: 'POST'});
+        if (!res.ok) { const e = await res.json(); alert(`Sync failed: ${e.detail}`); }
+        await this.selectProject(this.activeProject.id);
+      } catch (e) {
+        alert(`Sync error: ${e.message}`);
+      } finally {
+        this.syncingSource = null;
+      }
+    },
+
+    async syncAll() {
+      this.syncingAll = true;
+      try {
+        const res = await fetch(`/api/projects/${this.activeProject.id}/sync-all`, {method: 'POST'});
+        this.syncResults = await res.json();
+        // Refresh project data without resetting the active tab
+        const pres = await fetch(`/api/projects/${this.activeProject.id}`);
+        this.activeProject = await pres.json();
+        await Promise.all([this.loadTelegramMessages(), this.loadJiraIssues()]);
+        this.activeTab = 'data';
+      } finally {
+        this.syncingAll = false;
+      }
+    },
+
+    async loadJiraIssues() {
+      if (!this.activeProject) return;
+      this.jiraLoading = true;
+      try {
+        const res = await fetch(`/api/projects/${this.activeProject.id}/data/jira?limit=1000`);
+        const data = await res.json();
+        this.jiraIssues = data.issues || [];
+        this.jiraTotal = data.total || 0;
+      } catch (e) {
+        this.jiraIssues = [];
+      } finally {
+        this.jiraLoading = false;
+      }
+    },
+
+    async loadTelegramMessages() {
+      if (!this.activeProject) return;
+      this.telegramLoading = true;
+      try {
+        const res = await fetch(`/api/projects/${this.activeProject.id}/data/telegram?limit=100`);
+        const data = await res.json();
+        this.telegramMessages = data.messages || [];
+        this.telegramTotal = data.total || 0;
+      } catch (e) {
+        this.telegramMessages = [];
+      } finally {
+        this.telegramLoading = false;
+      }
+    },
+
+    async sendChat() {
+      const q = this.chatInput.trim();
+      if (!q || this.chatLoading) return;
+      this.chatHistory.push({role: 'user', content: q});
+      this.chatInput = '';
+      this.chatLoading = true;
+      this.$nextTick(() => { this.scrollChat(); this.resetTextarea(); });
+      try {
+        const res = await fetch(`/api/projects/${this.activeProject.id}/query`, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({question: q, history: this.chatHistory.slice(0, -1)}),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Query failed');
+        this.chatHistory.push({role: 'assistant', content: data.answer});
+      } catch (e) {
+        this.chatHistory.push({role: 'assistant', content: `**Error:** ${e.message}`});
+      } finally {
+        this.chatLoading = false;
+        this.$nextTick(() => this.scrollChat());
+      }
+    },
+
+    scrollChat() {
+      const el = document.getElementById('chatMessages');
+      if (el) el.scrollTop = el.scrollHeight;
+    },
+
+    autoResize(e) {
+      e.target.style.height = 'auto';
+      e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px';
+    },
+
+    resetTextarea() {
+      const el = document.querySelector('.chat-input');
+      if (el) el.style.height = 'auto';
+    },
+
+    renderMarkdown(text) {
+      return typeof marked !== 'undefined' ? marked.parse(text || '') : text;
+    },
+
+    escapeHtml(text) {
+      return text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    },
+
+    sourceIcon(type) {
+      const s = this.supportedSources.find(x => x.type === type);
+      return s ? s.icon : '🔌';
+    },
+
+    sourceLabel(type) {
+      const s = this.supportedSources.find(x => x.type === type);
+      return s ? s.label : type;
+    },
+
+    formatCollectionName(col) {
+      // "1__jira_issues" → "Jira Issues"
+      const base = col.includes('__') ? col.split('__')[1] : col;
+      return base.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+    },
+
+    timeAgo(iso) {
+      if (!iso) return '';
+      const diff = Math.floor((Date.now() - new Date(iso)) / 1000);
+      if (diff < 60) return 'just now';
+      if (diff < 3600) return Math.floor(diff / 60) + 'm ago';
+      if (diff < 86400) return Math.floor(diff / 3600) + 'h ago';
+      return Math.floor(diff / 86400) + 'd ago';
+    },
+  };
+}
+</script>
+</body>
+</html>
