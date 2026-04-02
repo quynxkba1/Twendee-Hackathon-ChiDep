@@ -4,22 +4,28 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 
-OVERVIEW_QUESTION = """Generate a comprehensive project status overview for the project manager. Use all available tools to gather the most up-to-date information, then produce a structured report with these sections:
+OVERVIEW_QUESTION = """Generate a comprehensive executive project status report. Use all available tools to gather the most up-to-date information, then produce a structured report with these sections:
+
+## 📊 Progress & Current Phase
+What phase is the project currently in? Provide an overall completion summary: how many issues are Done vs In Progress vs To Do vs Blocked. Calculate a rough progress percentage. Note any phase transitions or major milestones recently reached.
 
 ## 🗂 Sprint Status
-List the current sprint's issues grouped by status (To Do / In Progress / Done / Blocked). Include issue keys and assignees.
+List the current sprint's issues grouped by status (To Do / In Progress / Done / Blocked). For each issue include the key, summary, and assignee. Highlight any issues that haven't moved in a while.
+
+## 📅 Milestones & Deadlines
+List all issues that have a due date, sorted by date ascending. Clearly flag overdue items (past due date and not Done/Resolved/Closed). Group into: Overdue | Due this week | Due this month | Future.
 
 ## 🚧 Blockers & Risks
-Identify any blocked issues, unresolved risks, or concerns raised in Telegram discussions.
+Identify blocked issues, unresolved risks, and concerns raised in Telegram or documents. For each blocker: state the issue, who is affected, and suggested action. Rate severity: 🔴 High / 🟡 Medium / 🟢 Low.
 
-## 📅 Recent Activity (last 7 days)
-Summarize key updates: completed tasks, new discussions, decisions made.
+## 📝 Decision Logs & Changes
+Summarize key decisions and changes made recently: scope changes, technical direction shifts, architecture decisions, and notable updates from Telegram discussions or Google Docs.
 
 ## 👥 Team Workload
-Who is working on what right now? Any overloaded or idle team members?
+Who is working on what right now? List each team member's active tasks. Flag anyone who appears overloaded (many in-progress tasks) or potentially idle.
 
 ## ✅ Next Steps & Recommendations
-What needs immediate attention from the project manager?
+List the top 3–5 actions that need immediate attention from the project manager, ordered by priority.
 
 Be specific — cite actual Jira issue keys, names, and dates from the data. If data is missing for a section, say so briefly."""
 

@@ -176,6 +176,31 @@ TOOL_DEFINITIONS = [
     {
         "type": "function",
         "function": {
+            "name": "get_issues_with_deadlines",
+            "description": (
+                "Return all Jira issues that have a due date set, sorted by due date. "
+                "Use this for questions about milestones, deadlines, overdue tasks, or upcoming deliverables."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "status_filter": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Optional: only return issues with these statuses e.g. ['In Progress', 'To Do'].",
+                    },
+                    "overdue_only": {
+                        "type": "boolean",
+                        "description": "If true, only return issues whose due date is in the past.",
+                    },
+                },
+                "required": [],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "get_project_stats",
             "description": (
                 "Get high-level project statistics and knowledge base overview."
@@ -237,6 +262,7 @@ class ToolHandler:
                 "get_document_content": self._get_document_content,
                 "get_sprint_summary": self._get_sprint_summary,
                 "search_by_person": self._search_by_person,
+                "get_issues_with_deadlines": self._get_issues_with_deadlines,
                 "get_project_stats": self._get_project_stats,
             }
             handler = handlers.get(tool_name)
@@ -494,6 +520,54 @@ class ToolHandler:
             "person": person,
             "results": results[:20],
             "count": len(results[:20]),
+        }
+
+    def _get_issues_with_deadlines(self, params: dict) -> dict:
+        status_filter = [s.lower() for s in (params.get("status_filter") or [])]
+        overdue_only = bool(params.get("overdue_only", False))
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+        all_issues = self.chroma.get_by_metadata(COLLECTION_JIRA, where={}, limit=1000)
+
+        with_due = [
+            i for i in all_issues
+            if i["metadata"].get("due_date", "")
+        ]
+
+        if status_filter:
+            with_due = [i for i in with_due if i["metadata"].get("status", "").lower() in status_filter]
+
+        _completed = {"done", "resolved", "closed"}
+        if overdue_only:
+            with_due = [
+                i for i in with_due
+                if i["metadata"].get("due_date", "") < today
+                and i["metadata"].get("status", "").lower() not in _completed
+            ]
+
+        with_due.sort(key=lambda i: i["metadata"].get("due_date", ""))
+
+        return {
+            "today": today,
+            "total": len(with_due),
+            "issues": [
+                {
+                    "key": i["metadata"].get("issue_key"),
+                    "summary": i["metadata"].get("summary"),
+                    "status": i["metadata"].get("status"),
+                    "resolution": i["metadata"].get("resolution") or "",
+                    "due_date": i["metadata"].get("due_date"),
+                    "assignee": i["metadata"].get("assignee") or "Unassigned",
+                    "priority": i["metadata"].get("priority"),
+                    "sprint_name": i["metadata"].get("sprint_name") or "",
+                    "story_points": i["metadata"].get("story_points") or 0,
+                    "overdue": (
+                        i["metadata"].get("due_date", "") < today
+                        and i["metadata"].get("status", "").lower() not in _completed
+                    ),
+                }
+                for i in with_due
+            ],
         }
 
     def _get_project_stats(self, _params: dict) -> dict:

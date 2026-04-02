@@ -133,8 +133,29 @@ class ChromaStore:
         labels: list[str],
         project_key: str,
         url: str,
+        due_date: str | None = None,
+        story_points: float | None = None,
+        epic_key: str | None = None,
+        epic_name: str | None = None,
+        resolution: str | None = None,
     ) -> None:
-        doc_parts = [summary]
+        # Build structured header so key fields are searchable as text
+        header_lines = [f"[{issue_key}] {summary}"]
+        header_lines.append(f"Status: {status}")
+        if resolution:
+            header_lines.append(f"Resolution: {resolution}")
+        if due_date:
+            header_lines.append(f"Due date: {due_date}")
+        if assignee:
+            header_lines.append(f"Assignee: {assignee}")
+        if sprint_name:
+            header_lines.append(f"Sprint: {sprint_name}")
+        if epic_name:
+            header_lines.append(f"Epic: {epic_name}")
+        if story_points is not None:
+            header_lines.append(f"Story points: {story_points}")
+
+        doc_parts = ["\n".join(header_lines)]
         if description:
             doc_parts.append(description)
         if comments:
@@ -159,6 +180,11 @@ class ChromaStore:
                 "labels": ",".join(labels),
                 "project_key": project_key,
                 "url": url,
+                "due_date": due_date or "",
+                "story_points": story_points if story_points is not None else 0,
+                "epic_key": epic_key or "",
+                "epic_name": epic_name or "",
+                "resolution": resolution or "",
             }
         )
         self._col(COLLECTION_JIRA).upsert(ids=[doc_id], documents=[document], metadatas=[meta])
@@ -296,7 +322,7 @@ class ChromaStore:
             return []
         try:
             res = col.get(
-                where=where,
+                where=where if where else None,
                 limit=min(limit, count),
                 include=["documents", "metadatas"],
             )

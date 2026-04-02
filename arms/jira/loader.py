@@ -75,7 +75,11 @@ def sync_jira(
     fields = [
         "summary", "description", "status", "issuetype", "priority",
         "assignee", "reporter", "created", "updated", "labels",
-        "comment", "customfield_10020",
+        "comment", "customfield_10020",  # sprint
+        "duedate", "story_points", "customfield_10016",  # story points (next-gen)
+        "customfield_10014",  # epic link (classic)
+        "parent",             # epic / parent (next-gen)
+        "resolution",
     ]
 
     search_url = f"{base_url}/rest/api/3/search/jql"
@@ -132,6 +136,24 @@ def sync_jira(
                 assignee = f["assignee"].get("displayName") if f.get("assignee") else None
                 reporter = f["reporter"].get("displayName", "Unknown") if f.get("reporter") else "Unknown"
 
+                # Story points: try next-gen field first, then classic
+                story_points = f.get("customfield_10016") or f.get("story_points")
+                try:
+                    story_points = float(story_points) if story_points is not None else None
+                except (TypeError, ValueError):
+                    story_points = None
+
+                # Epic: next-gen uses parent, classic uses customfield_10014
+                epic_key, epic_name = None, None
+                parent = f.get("parent")
+                if parent and parent.get("fields", {}).get("issuetype", {}).get("name") == "Epic":
+                    epic_key = parent.get("key")
+                    epic_name = parent.get("fields", {}).get("summary")
+                elif f.get("customfield_10014"):
+                    epic_key = f.get("customfield_10014")
+
+                resolution = f.get("resolution", {}).get("name") if f.get("resolution") else None
+
                 chroma.upsert_jira_issue(
                     issue_key=issue_key,
                     issue_id=issue["id"],
@@ -150,6 +172,11 @@ def sync_jira(
                     labels=list(f.get("labels") or []),
                     project_key=project_key,
                     url=_build_jira_url(base_url, issue_key),
+                    due_date=f.get("duedate"),
+                    story_points=story_points,
+                    epic_key=epic_key,
+                    epic_name=epic_name,
+                    resolution=resolution,
                 )
                 sqlite.log_ingestion("jira", issue_key)
                 total_ingested += 1
